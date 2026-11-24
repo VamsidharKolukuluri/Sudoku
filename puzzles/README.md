@@ -9,7 +9,7 @@
 Files were copied verbatim from [norvig/pytudes](https://github.com/norvig/pytudes)
 (`py/sudoku-easy50.txt`, `py/sudoku-top95.txt`, `py/sudoku-hardest.txt`) at commit
 `4ded8c819fa62bd0bed3cc4211b096a905d53bc9`. The pytudes repository is MIT-licensed,
-Copyright (c) 2015 Peter Norvig. Format: one puzzle per line, 81 characters,
+Copyright (c) 2010-2017 Peter Norvig. Format: one puzzle per line, 81 characters,
 `0` or `.` for a blank.
 
 The `instances/` directory at the repository root holds the 15 puzzles that came
