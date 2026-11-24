@@ -1,3 +1,12 @@
+# LEGACY BASELINE - not covered by this repository's MIT licence.
+#
+# The genetic-algorithm classes in this file (Candidate, Population, Given,
+# Tournament, CycleCrossover and Sudoku.solve) are adapted from
+# https://github.com/ctjacobs/sudoku-genetic-algorithm, whose source carries the
+# notice: "Copyright (c) 2009, 2017 Christian Thomas Jacobs". That repository
+# has no licence file. The Tkinter/matplotlib viewer was added in Feb 2024.
+# Kept unchanged (apart from this header and the __main__ guard) as the
+# benchmark baseline; see legacy/README.md.
 import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
