@@ -124,7 +124,7 @@ def main() -> None:
                             seed=seed, time_limit_s=args.time_limit,
                             solved=int(bool(res.pop("solved")) and valid), valid=int(valid),
                             open_after_singles=int((propagate(puzzle).grid == 0).sum()),
-                            **{k: (round(v, 5) if isinstance(v, float) else v)
+                            **{k: (round(v, 7) if isinstance(v, float) else v)
                                for k, v in res.items()},
                         )  # fmt: skip
                         w.writerow(row)

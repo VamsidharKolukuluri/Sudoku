@@ -100,6 +100,7 @@ class MemeticSudokuGA:
     def __init__(self, puzzle: np.ndarray, config: GAConfig | None = None, seed: int | None = None):
         self.puzzle = np.asarray(puzzle, dtype=np.int8)
         self.cfg = config or GAConfig()
+        t_setup = time.perf_counter()
         self.rng = np.random.default_rng(seed)
         self.prop = propagate(self.puzzle, singles=self.cfg.propagation)
         self.b = b = box_size(self.puzzle)
@@ -128,6 +129,8 @@ class MemeticSudokuGA:
         self.box_b = (self.pr // b) * b + self.pb // b
         self.fitness_evals = 0
         self.ls_evals = 0
+        # Propagation + neighbourhood setup is part of the solve time.
+        self.setup_seconds = time.perf_counter() - t_setup
 
     # ------------------------------------------------------------------ init
     def _random_row(self, r: int) -> np.ndarray:
@@ -254,7 +257,7 @@ class MemeticSudokuGA:
     # ------------------------------------------------------------------ run
     def run(self, callback: Callable[[int, int, np.ndarray], None] | None = None) -> GAResult:
         cfg = self.cfg
-        t0 = time.perf_counter()
+        t0 = time.perf_counter() - self.setup_seconds
         history: list[int] = []
 
         def result(solved: bool, grid: np.ndarray, best: int, gens: int, restarts: int):
