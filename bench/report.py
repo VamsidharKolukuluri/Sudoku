@@ -82,7 +82,7 @@ def plot(df: pd.DataFrame, path: Path) -> None:
     """Fraction of 9x9 runs solved within t seconds (all 9x9 sets pooled)."""
     d = df[df["size"] == 9]
     limit = float(df.time_limit_s.dropna().max())
-    fig, ax = plt.subplots(figsize=(7.5, 4.2), dpi=150)
+    fig, ax = plt.subplots(figsize=(9, 4.2), dpi=150)
     ts = np.logspace(-4, np.log10(limit), 300)
     for solver in ORDER:
         s = d[d.solver == solver]
@@ -103,7 +103,7 @@ def plot(df: pd.DataFrame, path: Path) -> None:
     ax.grid(alpha=0.25, lw=0.6)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
-    ax.legend(frameon=False, fontsize=8, loc="upper left")
+    ax.legend(frameon=False, fontsize=8, loc="center left", bbox_to_anchor=(1.06, 0.5))
     fig.tight_layout()
     fig.savefig(path)
 

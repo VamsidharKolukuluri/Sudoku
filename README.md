@@ -7,9 +7,9 @@ the elites. It ships with an exact solver used as a correctness oracle, a
 benchmark against this repository's original GA, ablations, and a Tkinter viewer
 with a live Fitness-vs-Generation plot.
 
-> **Scope, honestly.** A GA is not a good way to solve Sudoku. The 60-line exact
-> solver in `oracle.py` solves every benchmark puzzle in milliseconds; the GA
-> solves easy puzzles and fails on the hard ones. This project is a study of how far
+> **Scope, honestly.** A GA is not a good way to solve Sudoku. The ~85-line exact
+> solver in `oracle.py` solves every benchmark puzzle in at most 0.13 s; the GA
+> solves easy puzzles but under a quarter of runs on hard ones (7/30 on top95). This project is a study of how far
 > problem-specific design (propagation, encoding, local search) moves a
 > metaheuristic on a constraint-satisfaction problem, measured rigorously.
 
@@ -56,7 +56,62 @@ benchmark.
 
 ## Benchmark
 
-BENCH_PLACEHOLDER
+All numbers below come from [`bench/results/runs.csv`](bench/results/runs.csv)
+(567 runs, one row each) via `bench/report.py`; the full tables are in
+[`bench/results/summary.md`](bench/results/summary.md).
+
+**Setup.** Every run has a 10 s wall-clock cap, single thread, Apple M3 Pro,
+Python 3.12, numpy 2.5. GA variants and the legacy GA run seeds 0, 1, 2; the
+deterministic oracle runs once. Solve time includes propagation. A run counts as
+solved only if the returned grid is a valid completion of the puzzle (checked
+independently; no run reported success with an invalid grid). Total benchmark
+time was about 30 min.
+
+| Puzzle set | n puzzles | Source |
+|---|---|---|
+| repo 9x9 | 9 | `instances/instance-1..9` (this repo's original puzzles) |
+| repo 16x16 / 25x25 | 6 | `instances/instance-10..15` (legacy GA is 9x9-only, not run) |
+| easy50 sample | 20 | the 10 easy50 puzzles that naked/hidden singles do **not** finish, plus the first 10 they do |
+| top95[10:20] | 10 | Norvig's hard set; top95[0:10] was used for tuning and is excluded |
+
+Solved runs / total runs (median seconds over solved runs):
+
+| Solver | repo 9x9 | repo 16x16/25x25 | easy50 sample | top95[10:20] |
+|---|---|---|---|---|
+| exact oracle (DFS + MRV) | 9/9 (0.00004 s) | 6/6 (0.0002 s) | 20/20 (0.0002 s) | **10/10 (0.006 s)** |
+| memetic GA (full) | 27/27 (0.0003 s) | 18/18 (0.001 s) | 59/60 (0.0008 s) | 7/30 (6.0 s) |
+| ablation: no local search | 27/27 (0.0003 s) | 18/18 (0.001 s) | 60/60 (0.009 s) | 8/30 (2.1 s) |
+| ablation: no propagation | 27/27 (0.007 s) | 18/18 (0.02 s) | 55/60 (0.26 s) | 3/30 (5.5 s) |
+| legacy GA (2024 baseline) | 26/27 (0.05 s) | not run | 22/60 (3.5 s) | 0/30 |
+
+![Fraction of 9x9 runs solved vs time](bench/results/time_to_solve.png)
+
+Pooled over all 117 9x9 runs per GA solver, the share solved within 10 s is
+79% (93/117) for the memetic GA, 81% (95/117) without local search, 73% (85/117)
+without propagation and 41% (48/117) for the legacy GA.
+
+**What this shows.**
+
+- **Against the original GA:** the rewrite solves 59/60 easy50-sample runs vs
+  22/60, and 7/30 top95 runs vs 0/30, and is about 150x faster on the 9x9 repo
+  instances (median 0.0003 s vs 0.048 s).
+- **Propagation is the biggest single win.** All 15 repo instances and 10 of the
+  20 easy50-sample puzzles are finished by naked/hidden singles alone (0
+  generations). Turning propagation off drops top95 success from 7/30 to 3/30
+  and makes the easy50 sample far slower (median 0.26 s vs 0.0008 s per
+  solved run).
+- **Local search did not pay off at this budget.** Without it the GA did as well
+  or slightly better (easy50 60/60 vs 59/60; top95 8/30 vs 7/30). With n = 30
+  runs on 10 hard puzzles that difference is noise, but there is no evidence the
+  hill climb helps; it costs evaluations that the plain GA spends on more
+  generations.
+- **Hard puzzles remain hard for the GA.** On top95 the full GA solves only 5 of
+  10 puzzles in at least one of 3 seeds; unsolved runs stall at fitness 2 (two
+  conflicting cells), the classic deceptive local optimum for permutation
+  encodings, even with restarts.
+- **An exact solver is the right tool.** The small oracle solves every puzzle,
+  including all of top95[10:20], in at most 0.13 s (median 0.006 s on top95). The GA is a study in
+  metaheuristic design, not a competitive Sudoku solver.
 
 ## Install and use
 
