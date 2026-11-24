@@ -639,6 +639,9 @@ class Sudoku(object):
         return None
 
 
-s = Sudoku()
-s.load("./instances/instance-1.txt")
-solution = s.solve()
+if __name__ == "__main__":
+    import sys
+
+    s = Sudoku()
+    s.load(sys.argv[1] if len(sys.argv) > 1 else "./instances/instance-1.txt")
+    solution = s.solve()
