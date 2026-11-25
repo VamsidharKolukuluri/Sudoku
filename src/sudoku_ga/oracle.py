@@ -6,13 +6,29 @@ benchmark. It is deliberately small; it is not part of the GA.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 
 from .grid import box_size
 
 
-def solve_exact(puzzle: np.ndarray, count_limit: int = 1) -> tuple[list[np.ndarray], int]:
-    """Return up to ``count_limit`` solutions and the number of search nodes."""
+class _Abort(Exception):
+    pass
+
+
+def solve_exact(
+    puzzle: np.ndarray,
+    count_limit: int = 1,
+    progress: Callable[[int, list[int]], bool | None] | None = None,
+    every: int = 256,
+) -> tuple[list[np.ndarray], int]:
+    """Return up to ``count_limit`` solutions and the number of search nodes.
+
+    If given, ``progress(nodes, flat_grid)`` is called every ``every`` nodes
+    with the current partial assignment; returning True aborts the search
+    (the solutions found so far are returned).
+    """
     puzzle = np.asarray(puzzle)
     bs = box_size(puzzle)
     n = bs * bs
@@ -43,6 +59,8 @@ def solve_exact(puzzle: np.ndarray, count_limit: int = 1) -> tuple[list[np.ndarr
     def search(open_cells: list) -> bool:
         nonlocal nodes
         nodes += 1
+        if progress is not None and nodes % every == 0 and progress(nodes, grid):
+            raise _Abort
         if not open_cells:
             solutions.append(np.array(grid, dtype=np.int8).reshape(n, n))
             return len(solutions) >= count_limit
@@ -75,7 +93,10 @@ def solve_exact(puzzle: np.ndarray, count_limit: int = 1) -> tuple[list[np.ndarr
         grid[i] = 0
         return False
 
-    search(empties)
+    try:
+        search(empties)
+    except _Abort:
+        pass
     return solutions, nodes
 
 

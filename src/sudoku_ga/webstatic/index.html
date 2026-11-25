@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku GA live demo</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Sudoku, solved live by a genetic algorithm</h1>
+    <p class="sub">Pick a puzzle and press <b>Solve</b>. The real Python solver runs on this machine and streams every step here.</p>
+  </div>
+  <button id="theme" class="ghost" type="button" title="Switch light / dark theme" aria-label="Switch theme">◐</button>
+</header>
+
+<main class="layout">
+  <form id="controls" class="panel controls" autocomplete="off">
+    <h2>1 · Puzzle</h2>
+    <label>Set
+      <select id="set"></select>
+    </label>
+    <label>Puzzle
+      <span class="row">
+        <button type="button" id="prev" class="ghost small" aria-label="Previous puzzle">‹</button>
+        <select id="puzzle"></select>
+        <button type="button" id="next" class="ghost small" aria-label="Next puzzle">›</button>
+      </span>
+    </label>
+    <details id="paste-box">
+      <summary>…or paste your own</summary>
+      <textarea id="paste" rows="4" spellcheck="false"
+        placeholder="81 characters, 0 or . for blanks, e.g. 4.....8.5.3.......  (instance files work too)"></textarea>
+      <button type="button" id="load-paste" class="ghost">Load pasted puzzle</button>
+      <p id="paste-err" class="err" role="alert"></p>
+    </details>
+
+    <h2>2 · Solver</h2>
+    <label>Algorithm
+      <select id="solver"></select>
+    </label>
+    <div class="row two">
+      <label>Seed <input id="seed" type="number" value="0" min="0" step="1"></label>
+      <label>Time limit (s) <input id="limit" type="number" value="10" min="0.1" max="120" step="0.5"></label>
+    </div>
+
+    <h2>3 · Run</h2>
+    <div class="row buttons">
+      <button id="solve" type="submit" class="primary">Solve</button>
+      <button id="stop" type="button" disabled>Stop</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
+    <p class="hint">Keys: <kbd>Enter</kbd> solve · <kbd>Esc</kbd> stop · <kbd>R</kbd> reset · <kbd>[</kbd> <kbd>]</kbd> previous/next puzzle</p>
+  </form>
+
+  <section class="panel board-wrap" aria-label="Sudoku grid">
+    <div id="status" class="status" role="status" aria-live="polite">Ready</div>
+    <div id="board" class="board"></div>
+    <ul class="legend">
+      <li><i class="sw given"></i>Given</li>
+      <li><i class="sw forced"></i>Fixed by propagation</li>
+      <li><i class="sw filled"></i>Filled by solver</li>
+      <li><i class="sw bad"></i>Conflict</li>
+    </ul>
+  </section>
+
+  <section class="panel side">
+    <div class="stats">
+      <div><span id="l-gen">Generation</span><b id="s-gen">–</b></div>
+      <div><span>Conflicts</span><b id="s-best">–</b></div>
+      <div><span>Evaluations</span><b id="s-evals">–</b></div>
+      <div><span>Elapsed</span><b id="s-time">–</b></div>
+    </div>
+    <h2>Fitness vs generation <small>(conflicts, 0 = solved · bold: best so far · thin: current population)</small></h2>
+    <canvas id="chart" height="200" aria-label="Best fitness per generation"></canvas>
+
+    <h2>GA vs exact solver</h2>
+    <div id="compare" class="compare">
+      <div class="bar"><span>Genetic algorithm</span><i id="bar-ga"></i><b id="t-ga">–</b></div>
+      <div class="bar"><span>Exact solver</span><i id="bar-ex"></i><b id="t-ex">–</b></div>
+      <p id="verdict" class="verdict">Run a GA solve to compare it with the 85-line exact solver on the same puzzle.</p>
+    </div>
+    <p id="link" class="link" title="Measured in this browser">Live link: idle</p>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

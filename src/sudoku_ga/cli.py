@@ -24,11 +24,24 @@ def _build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-local-search", action="store_true", help="ablation: plain GA")
     s.add_argument("--gui", action="store_true", help="Tkinter grid + live fitness plot")
     s.add_argument("--json", action="store_true", help="print stats as JSON")
+    w = sub.add_parser("web", help="browser demo on http://127.0.0.1:8000 (live solver)")
+    w.add_argument("--host", default="127.0.0.1", help="interface to bind (default: localhost)")
+    w.add_argument("--port", type=int, default=8000, help="0 = pick a free port")
+    w.add_argument("--open", action="store_true", help="open the page in the default browser")
     return ap
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.cmd == "web":
+        from .web import serve
+
+        try:
+            serve(args.host, args.port, open_browser=args.open)
+        except OSError as exc:
+            print(f"error: cannot listen on {args.host}:{args.port} ({exc}); try --port 0")
+            return 2
+        return 0
     puzzles = load_puzzles(args.puzzle)
     puzzle = puzzles[args.index]
     cfg = GAConfig(
