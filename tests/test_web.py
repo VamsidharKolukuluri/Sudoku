@@ -212,7 +212,9 @@ def test_disconnect_stops_orphaned_solve(server, top95):
     assert job.done is not None and job.done["stopped"]
 
 
-@pytest.mark.parametrize("solver", ["aco", "sa", "abc", "h-restarts", "h-guided-restarts"])
+@pytest.mark.parametrize(
+    "solver", ["aco", "sa", "abc", "h-restarts", "h-guided-restarts", "h-prop-guided-restarts"]
+)
 def test_new_solvers_stream_and_solve(server, top95, solver):
     status, d = solve(server, top95[12], client=f"m-{solver}", solver=solver, time_limit=30)
     assert status == 200
@@ -228,7 +230,7 @@ def test_new_solvers_stream_and_solve(server, top95, solver):
         assert solver in ("sa", "abc")
 
 
-@pytest.mark.parametrize("solver", ["aco", "h-portfolio-shared"])
+@pytest.mark.parametrize("solver", ["aco", "h-portfolio-shared", "h-prop-guided-restarts"])
 def test_stop_is_fast_on_49x49(server, solver):
     status, _, body = get(server, "/api/puzzles")
     large = next(s for s in json.loads(body) if s["id"] == "large")

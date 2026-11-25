@@ -7,12 +7,21 @@ the elites. It ships with an exact solver used as a correctness oracle, a
 benchmark against this repository's original GA, ablations, a Tkinter viewer
 with a live Fitness-vs-Generation plot, and a local **browser demo** that streams
 the running solver to a web page in real time (`uv run sudoku-ga web`).
+It also ports the ant colony of Lloyd & Amos, Lewis's simulated annealing and an
+artificial bee colony, adds hybrids of the exact solver with the ant colony, and
+benchmarks all of them on generated puzzles up to 49x49.
 
 > **Scope, honestly.** A GA is not a good way to solve Sudoku. The ~85-line exact
 > solver in `oracle.py` solves every benchmark puzzle in at most 0.13 s; the GA
 > solves easy puzzles but under a quarter of runs on hard ones (7/30 on top95). This project is a study of how far
 > problem-specific design (propagation, encoding, local search) moves a
 > metaheuristic on a constraint-satisfaction problem, measured rigorously.
+>
+> **Large puzzles are different.** On generated 25x25 puzzles with 30-50% of
+> cells given, the ant colony of Lloyd & Amos (ported here) solves 56/60 runs
+> in a median 2.6 s while this exact DFS + MRV solves 0/20 within 30 s; a SAT
+> solver still beats both. See
+> [Can a randomized solver beat the exact one?](#can-a-randomized-solver-beat-the-exact-one)
 
 ## History
 
@@ -114,6 +123,227 @@ without propagation and 41% (48/117) for the legacy GA.
   including all of top95[10:20], in at most 0.13 s (median 0.006 s on top95). The GA is a study in
   metaheuristic design, not a competitive Sudoku solver.
 
+## Can a randomized solver beat the exact one?
+
+On standard 9x9 puzzles, no: the exact solver needs at most 0.13 s on every
+benchmark puzzle (see above). The interesting question is large grids
+(25x25 and up) in the "phase transition" range of given-cell fractions, where
+plain backtracking can blow up. This section compares this repository's exact
+baseline, the ~85-line **DFS + MRV** of `oracle.py` (unchanged apart from a
+higher recursion limit, which 36x36+ grids need), with randomized solvers from
+the literature and with new hybrids of the two.
+
+### Solvers
+
+| id | What | Source |
+|---|---|---|
+| `dfs-mrv` | **Exact baseline**: depth-first search, bitmask domains, minimum-remaining-values branching, no propagation (`oracle.py`) | this repo |
+| `aco` | Ant Colony System with constraint propagation after every assignment, best-value evaporation; 10 ants, q0 = 0.9, rho = 0.9, xi = 0.1, tau0 = 1/c, f_BVE = 0.005 (`aco.py`) | port of Lloyd & Amos [1] and their C++ code |
+| `sa` | Simulated annealing on box permutations, cost = missing digits in rows + columns, t0 = std. dev. of 100 random moves, alpha = 0.99, chain length = (free cells)^2, reheat with a new random solution after 20 non-improving chains, singles preprocessing (`sa.py`) | Lewis [2], preprocessing from [3] |
+| `abc` | Standard artificial bee colony on the same encoding (`abc_bee.py`) | in the spirit of Pacurib et al. [4]; that paper could not be read, so not a verified reproduction |
+| `memetic` | this repository's memetic GA (`ga.py`) | this repo |
+| `h-*` | hybrids, see "Phase 2" below (`hybrid.py`, `hybrid_prop.py`) | new combinations of known ideas |
+| `dfs-prop`, `dlx`, `sat` | stronger exact solvers, **context only**: DFS + MRV + naked/hidden singles after every assignment; Knuth's Algorithm X (exact cover, pure Python); the standard SAT encoding solved by CaDiCaL 1.9.5 via PySAT (compiled C++) (`reference.py`) | |
+
+Two details of the ports that differ from a casual reading of the papers:
+in Lloyd & Amos's paper *and* code an ant chooses greedily when
+`random() > q0`, so with q0 = 0.9 nine choices in ten are pheromone-weighted
+roulette (we follow the reference); and Lewis does not define "no improvement
+for 20 Markov chains" precisely: we count consecutive chains whose final cost
+is not below the previous chain's (comparing with the best cost instead reheats
+before the temperature ever falls, and SA then fails even easy puzzles).
+
+### Instances
+
+Lewis-style [2]: a random full grid (randomised exact search with
+propagation and restarts), then every cell is kept as a given with
+probability p. Sizes 9x9 (p = 0.30/0.40/0.50, 4 puzzles each), 16x16, 25x25
+and 36x36 (p = 0.30, 0.35, ..., 0.60, 4 puzzles each) and 49x49 (p =
+0.40/0.45/0.50, 2 each): **102 puzzles** in
+[`puzzles/generated/test.jsonl`](puzzles/generated/test.jsonl), with seeds,
+reproducible by `bench/large/make_instances.py`. They can have several
+solutions; any valid completion counts, and every claimed solution is
+re-checked independently (`grid.is_solution`). A disjoint set of 12 puzzles
+(`tuning.jsonl`, 25x25 and 36x36 at p = 0.40/0.45) was used to choose the
+hybrids' hyper-parameters; ACO, SA and ABC use the published parameters,
+untuned.
+
+### Phase 2: hybrids that keep the exact solver complete
+
+Each hybrid is the baseline's own DFS + MRV (same bitmask state, same MRV
+scan, `hybrid.ordered_dfs` reproduces the baseline's node count exactly when
+the order is ascending), so it stays complete; only the value order and the
+restart policy change, and the ant colony is used as a source of guidance:
+
+| id | what changes | question it answers |
+|---|---|---|
+| `h-guided` | 80 ACS cycles, then one DFS whose value order at every cell is descending pheromone | does pheromone *guidance* alone help the DFS? |
+| `h-restarts` | random value order, restarts at Luby(i) x 200 nodes | do *restarts* alone help (heavy tails)? |
+| `h-guided-restarts` | Luby restarts; between restarts the ACS runs for as long as the DFS has; each restart orders values by a pheromone-weighted random permutation | guidance + restarts |
+| `h-portfolio` | the unmodified baseline and the ACS race in two threads (one core, GIL time-slicing); no sharing | is any win just "run ACO too"? |
+| `h-portfolio-shared` | the ACS and the restart DFS race in two threads; the DFS reads the colony's *live* pheromone at each restart | portfolio + live sharing |
+| `h-prop-restarts`, `h-prop-guided-restarts` | the same restart loop on DFS + MRV *with* singles propagation (`hybrid_prop.py`) | do restarts/guidance help once propagation is present? |
+
+Hyper-parameters (Luby unit 200 / 2,000 / 20,000 nodes; warm-up 5 / 20 / 80
+cycles) were chosen on the 12 tuning puzzles only
+([`large_tuning.csv`](bench/results/large_tuning.csv)), one seed, 30 s.
+
+**Prior art** (searched before implementing; see references): pheromone as
+the value-ordering heuristic of a complete search is known: Khichane,
+Albert & Solnon [11] learn pheromone with ACO and then use it to order values
+in a complete, restart-based CP search, and Jafari & Mouhoub [12] order
+values for MAC backtracking by ACO pheromone. Randomised restarts against
+heavy-tailed backtracking runtimes, including on quasigroup (Latin square)
+completion, are Gomes et al. [6, 7] with Luby's universal schedule [8];
+algorithm portfolios are Gomes & Selman [9]. So (a) guidance and (b)
+restarts are known combinations, and we claim no novelty for them; what we
+did not find in the literature is their evaluation on Sudoku against the
+Lloyd & Amos colony, and, to our knowledge, a portfolio in which an exact
+DFS reads a *concurrently evolving* pheromone table (our `h-portfolio-shared`).
+That search was not exhaustive.
+
+### Results
+
+All numbers come from [`bench/results/large_test.csv`](bench/results/large_test.csv)
+(one row per run) via `bench/large/report_large.py`; per-(size, p) tables with
+95% Wilson intervals for success and bootstrap intervals for median / p90
+time-to-solve are in [`large_summary.md`](bench/results/large_summary.md).
+**Setup:** 30 s wall-clock cap per run, Apple M3 Pro, Python 3.12, four runs
+in parallel (one process each, job order shuffled so no solver is pinned to
+the efficiency cores). Deterministic solvers run once per puzzle; ACO, SA and
+the hybrids with seeds 0-2; the GA and ABC with seeds 0-1. Time-to-solve
+(TTS) counts an unsolved run as infinite, so a median of ">30" means at most
+half the runs were solved.
+
+Solved runs / runs (median TTS in seconds), pooled over the puzzles of each
+region:
+
+| size, given fraction p | **Exact baseline DFS+MRV** | ACO [1] | SA [2] | memetic GA | ABC | best hybrid | *ref* DFS+singles | *ref* DLX | *ref* SAT |
+|---|---|---|---|---|---|---|---|---|---|
+| 9x9, 0.30-0.50 | 12/12 (0.0001) | 36/36 (0.0006) | 36/36 (0.0008) | 24/24 (0.004) | 23/24 (0.002) | 36/36 (0.0002, restarts) | 12/12 (0.0004) | 12/12 (0.001) | 12/12 (0.004) |
+| 16x16, 0.30-0.40 | 6/12 (0.28) | **36/36 (0.013)** | 36/36 (5.9) | 0/24 | 0/24 | 36/36 (0.011, guided-restarts) | 12/12 (0.003) | 11/12 (0.012) | 12/12 (0.04) |
+| 16x16, 0.45-0.60 | 16/16 (0.0005) | 48/48 (0.002) | 48/48 (0.002) | 28/32 (0.007) | 26/32 (0.004) | 48/48 (0.0005, restarts) | 16/16 (0.002) | 16/16 (0.006) | 16/16 (0.04) |
+| 25x25, 0.30-0.50 | 0/20 (>30) | **56/60 (2.6)** | 3/60 | 0/40 | 0/40 | 52/60 (5.0, portfolio-shared) | 6/20 | 7/20 | 20/20 (0.32) |
+| 25x25, 0.55-0.60 | 8/8 (0.001) | 24/24 (0.008) | 24/24 (0.004) | 16/16 (0.011) | 16/16 (0.009) | 24/24 (0.004, restarts) | 8/8 (0.007) | 8/8 (0.03) | 8/8 (0.30) |
+| 36x36, 0.30 | 0/4 | 2/12 | 0/12 | 0/8 | 0/8 | 1/12 | 0/4 | 0/4 | 4/4 (1.5) |
+| 36x36, 0.35-0.50 | 0/16 | 0/48 | 0/48 | 0/32 | 0/32 | 0/48 | 0/16 | 0/16 | 12/16 (1.8) |
+| 36x36, 0.55 | 0/4 | **10/12 (1.5)** | 0/12 | 0/8 | 0/8 | 10/12 (3.2) | 2/4 (12) | 0/4 | 4/4 (1.4) |
+| 36x36, 0.60 | 3/4 (0.96) | 12/12 (0.023) | 12/12 (0.014) | 8/8 (0.03) | 8/8 (0.025) | 12/12 (0.023) | 4/4 (0.021) | 4/4 (0.11) | 4/4 (1.3) |
+| 49x49, 0.40-0.50 | 0/6 | 0/18 | 0/18 | 0/12 | 0/12 | 0/18 | 0/6 | 0/6 | 4/6 (8.7) |
+
+![Share of runs solved within 30 s vs given fraction, per size](bench/results/large_success.png)
+
+### Verdict
+
+**Where a randomized method beats this DFS+MRV baseline:**
+
+- **25x25 at p = 0.30-0.50**: the Lloyd & Amos ant colony solves 56 of 60
+  runs (95% CI 84-97%), median 2.6 s; the baseline solves none of the 20
+  puzzles in 30 s (CI 0-16%). Per puzzle: of the 20 the baseline fails, ACO
+  solves 19 in at least one seed and 18 in all three. This is the clearest
+  win and it reproduces the shape of Lloyd & Amos's result (their 25x25
+  difficulty peak is at about 45% givens; our Python port with a 30 s cap
+  instead of their C++ with 120 s).
+- **36x36 at p = 0.55** (ACO 10/12 vs 0/4) and, weakly, **p = 0.30** (2/12 vs
+  0/4).
+- **16x16 at p = 0.30-0.40**: ACO 36/36 (median 0.013 s) and SA 36/36 (5.9 s)
+  vs the baseline's 6/12. Here plain Luby restarts of the baseline itself
+  (`h-restarts`, still exact) also reach 36/36: the baseline's failures at
+  this size are heavy-tailed runs, not a hard search space.
+
+**Where it does not:** everything 9x9; every grid with p >= 0.55 except
+36x36 at 0.55 (the baseline is as fast or faster, in milliseconds); and the
+hard middle of 36x36 (p = 0.35-0.50) and all of 49x49, where *no* Python
+solver here, randomized or exact, finishes in 30 s. SA, the GA and ABC never
+beat ACO anywhere; the GA and ABC are the weakest methods tested.
+
+**Against stronger exact solvers the win shrinks or disappears.** Adding
+naked/hidden-singles propagation to the same DFS (`dfs-prop`, still pure
+Python) recovers part of the gap (25x25 low p: 6/20), Algorithm X 7/20, and a
+SAT solver (CaDiCaL, compiled C++, so not like-for-like) solves all 20 in
+about 0.3 s, plus 36x36 and 49x49 instances nothing else touches. It fails
+only on 36x36 and 49x49 at p = 0.50 (0/4, 0/2 in 30 s). So: ACO beats *this*
+DFS+MRV baseline (and our pure-Python DLX and DFS+singles) on large puzzles
+near the phase transition; it does not beat exact solving in general.
+
+**Hybrids (phase 2):**
+
+- *Restarts alone* (`h-restarts`) is the one hybrid ingredient that helps the
+  baseline by itself: 16x16 p <= 0.40 goes from 6/12 to 36/36 runs. It does
+  nothing on 25x25 at p <= 0.50 (0/60): at that size the plain DFS fails
+  within any cutoff, not just on unlucky runs.
+- *Guidance alone* (`h-guided`: 80 colony cycles, then a pheromone-ordered
+  DFS) is real but small: in 9 runs the guided DFS solved a 25x25 puzzle the
+  baseline cannot, but overall it is worse than the colony alone (32/60 vs
+  56/60 on 25x25 low p) because once the DFS starts the colony stops.
+- *Guidance + restarts*, the *plain portfolio* and the *shared-pheromone
+  portfolio* all land at 52/60 there, with about twice ACO's median time; in
+  97-100% of their solved runs on 25x25 and larger the colony, not the DFS,
+  found the solution. Sharing live pheromone made no measurable difference over the
+  plain portfolio (52/60 vs 52/60; 36x36 p = 0.55: 10/12 vs 10/12).
+- No hybrid solved more runs than ACO alone in any region, and wherever ACO
+  needed more than a few milliseconds the hybrids took about twice its median
+  time (the cost of splitting one core between colony and search).
+
+In short: on top of the baseline's own (non-propagating) DFS the hybrids are
+complete and inherit most of ACO's win, but the win comes from the colony;
+we found no synergy there. On top of a propagating DFS (follow-up below),
+pheromone guidance plus restarts was faster than the colony alone on 25x25
+puzzles near the phase transition, a modest, single-region result.
+
+#### Follow-up: restarts and guidance on a *propagating* DFS
+
+The phase-2 hybrids keep the baseline's search engine, which has no
+propagation; at 25x25 that engine fails whatever its value order. After
+seeing that (so this is a second design iteration, decided after looking at
+test results, and evaluated once), we ran the same restart loop on DFS + MRV
+with naked/hidden-singles propagation (`hybrid_prop.py`, the `dfs-prop`
+engine): `h-prop-restarts` (random order, Luby x 2,000 nodes),
+`h-prop-guided-restarts` (pheromone-sampled order plus equal-time colony
+slices, Luby x 200) and, as a control, `h-prop-interleaved` (the same colony
+slices, but random value order, so the colony runs but does not steer). Units
+were again picked on the tuning set only.
+
+| size, p | DFS+MRV (baseline) | DFS+singles | ACO | prop-restarts | prop-interleaved (control) | **prop-guided-restarts** |
+|---|---|---|---|---|---|---|
+| 16x16, 0.30-0.40 | 6/12 (0.28) | 12/12 (0.003) | 36/36 (0.013) | 36/36 (0.003) | 36/36 (0.010) | 36/36 (0.010) |
+| 25x25, 0.30-0.50 | 0/20 | 6/20 | 56/60 (2.6) | 44/60 (2.9) | 53/60 (1.1) | **57/60 (0.87)** |
+| 36x36, 0.30 | 0/4 | 0/4 | 2/12 | 4/12 | 6/12 (28) | 4/12 |
+| 36x36, 0.35-0.50 | 0/16 | 0/16 | 0/48 | 2/48 | 0/48 | 1/48 |
+| 36x36, 0.55 | 0/4 | 2/4 (12) | 10/12 (1.5) | 2/12 | 10/12 (3.2) | 10/12 (3.1) |
+| 49x49, 0.40-0.50 | 0/6 | 0/6 | 0/18 | 0/18 | 0/18 | 0/18 |
+
+On 25x25 at p = 0.30-0.50 the pheromone-guided propagating restart search
+solves 57/60 runs with a median of 0.87 s (95% bootstrap CI 0.32-1.78 s),
+against 2.6 s (1.70-3.33 s) for the colony alone. Per puzzle (median over
+3 seeds) it is faster than ACO on 15 of the 19 puzzles where they differ
+(sign test p = 0.02) and faster than the unguided control on 15 of 19 (p =
+0.02), while the control is no faster than ACO (10 vs 9, p = 1.0). In 47 of
+its 57 solved runs the DFS, not the colony, found the solution (control: 30
+of 53). So here the colony's pheromone does steer the exact search to
+solutions sooner than either part alone: the only synergy we measured. It is
+limited: one size and density band, 20 puzzles, found on the second design
+iteration; at 36x36 p = 0.55 the same hybrid is about 2x *slower* than ACO
+(3.1 vs 1.5 s), and nothing changes the 36x36 middle band or 49x49. A SAT
+solver still solves all 20 of those 25x25 puzzles in about 0.3 s.
+
+### References
+
+Checked against the publisher/Crossref record and, where marked, the full text.
+
+1. H. Lloyd and M. Amos, "Solving Sudoku With Ant Colony Optimization," *IEEE Transactions on Games* 12(3):302-311, 2020. [doi:10.1109/TG.2019.2942773](https://doi.org/10.1109/TG.2019.2942773); preprint [arXiv:1805.03545](https://arxiv.org/abs/1805.03545); code [github.com/huwlloyd-mmu/sudoku_acs](https://github.com/huwlloyd-mmu/sudoku_acs) (full text and code read).
+2. R. Lewis, "Metaheuristics can solve sudoku puzzles," *Journal of Heuristics* 13(4):387-401, 2007. [doi:10.1007/s10732-007-9012-8](https://doi.org/10.1007/s10732-007-9012-8) (full text read).
+3. R. Lewis, "On the Combination of Constraint Programming and Stochastic Search: The Sudoku Case," *Hybrid Metaheuristics (HM 2007)*, LNCS 4771, pp. 96-107, 2007. [doi:10.1007/978-3-540-75514-2_8](https://doi.org/10.1007/978-3-540-75514-2_8) (full text read).
+4. J. A. Pacurib, G. M. M. Seno and J. P. T. Yusiong, "Solving Sudoku Puzzles Using Improved Artificial Bee Colony Algorithm," *4th Int. Conf. on Innovative Computing, Information and Control (ICICIC 2009)*, pp. 885-888. [doi:10.1109/ICICIC.2009.334](https://doi.org/10.1109/ICICIC.2009.334) (citation only; the full text was not accessible, so our ABC is not a verified reproduction).
+5. N. Musliu and F. Winter, "A Hybrid Approach for the Sudoku Problem: Using Constraint Programming in Iterated Local Search," *IEEE Intelligent Systems* 32(2):52-62, 2017. [doi:10.1109/MIS.2017.29](https://doi.org/10.1109/MIS.2017.29) (citation only).
+6. C. P. Gomes, B. Selman, N. Crato and H. Kautz, "Heavy-Tailed Phenomena in Satisfiability and Constraint Satisfaction Problems," *J. Automated Reasoning* 24(1-2):67-100, 2000. [doi:10.1023/A:1006314320276](https://doi.org/10.1023/A:1006314320276).
+7. C. P. Gomes, B. Selman and H. Kautz, "Boosting Combinatorial Search Through Randomization," *AAAI-98*, pp. 431-437.
+8. M. Luby, A. Sinclair and D. Zuckerman, "Optimal Speedup of Las Vegas Algorithms," *Information Processing Letters* 47(4):173-180, 1993. [doi:10.1016/0020-0190(93)90029-9](https://doi.org/10.1016/0020-0190(93)90029-9).
+9. C. P. Gomes and B. Selman, "Algorithm Portfolios," *Artificial Intelligence* 126:43-62, 2001. [doi:10.1016/S0004-3702(00)00081-3](https://doi.org/10.1016/S0004-3702(00)00081-3).
+10. C. Solnon, "Ants Can Solve Constraint Satisfaction Problems," *IEEE Trans. Evolutionary Computation* 6(4):347-357, 2002. [doi:10.1109/TEVC.2002.802449](https://doi.org/10.1109/TEVC.2002.802449).
+11. M. Khichane, P. Albert and C. Solnon, "Strong Combination of Ant Colony Optimization with Constraint Programming Optimization," *CPAIOR 2010*, LNCS 6140, pp. 232-245. [doi:10.1007/978-3-642-13520-0_26](https://doi.org/10.1007/978-3-642-13520-0_26) (content checked via the authors' JFPC 2010 companion paper).
+12. M. Jafari and M. Mouhoub, "Heuristic Techniques for Variable and Value Ordering in CSPs," *GECCO 2011*, pp. 457-464. [doi:10.1145/2001576.2001640](https://doi.org/10.1145/2001576.2001640).
+
 ## Install and use
 
 Requires [uv](https://docs.astral.sh/uv/) (or any Python ≥ 3.10 with numpy).
@@ -126,6 +356,7 @@ uv run sudoku-ga solve puzzles/easy50.txt --index 7 --pop 150 --gens 5000
 uv run sudoku-ga solve "4.....8.5.3..........7......2.....6.....8.4......1.......6.3.7.5..2.....1.4......" --time-limit 10 --json
 uv run sudoku-ga solve instances/instance-1.txt --gui   # Tkinter grid + live fitness plot
 uv run sudoku-ga solve puzzles/top95.txt --index 12 --no-propagation --no-local-search   # ablations
+uv run sudoku-ga solve puzzles/top95.txt --index 12 --solver aco   # or oracle, sa, abc, h-guided-restarts, ...
 uv run sudoku-ga web                                    # browser demo, see below
 ```
 
@@ -156,17 +387,22 @@ uv run sudoku-ga web            # prints: Sudoku GA demo running at http://127.0
 ![Browser demo: a hard top95 puzzle mid-run](docs/web_demo.png)
 
 On the page: pick a puzzle set (repo instances 9x9/16x16/25x25, Norvig easy50,
-top95, hardest) and a puzzle, or paste your own (81 characters with `.`/`0` for
+top95, hardest, and the generated 16x16 to 49x49 puzzles of the large-puzzle
+benchmark) and a puzzle, or paste your own (81 characters with `.`/`0` for
 blanks, or an `instances/` file); choose the solver (memetic GA, the three
-ablations, or the exact solver), seed and time limit; press **Solve**
+ablations, ant colony, simulated annealing, bee colony, four DFS/ACO hybrids,
+or the "Exact baseline (backtracking DFS + MRV)"), seed and time limit; press **Solve**
 (<kbd>Enter</kbd>), **Stop** (<kbd>Esc</kbd>) or **Reset** (<kbd>R</kbd>);
 <kbd>[</kbd>/<kbd>]</kbd> step through puzzles. Cells are coloured by origin:
 **given** (grey, bold), **fixed by constraint propagation** (blue) and **filled
 by the solver** (green digits); cells in a row/column/box conflict turn red.
-After every GA run the server times the exact solver on the same puzzle and
-shows both side by side; on easy50 #6, for example, the GA needs ~0.8 s and
+After every run the server times the exact baseline on the same puzzle (capped
+at 10 s; the finished grid is shown meanwhile) and shows both side by side; on easy50 #6, for example, the GA needs ~0.8 s and
 1,138 generations, the exact solver 0.2 ms. Light and dark themes follow the
-system (the ◐ button overrides; [dark-theme screenshot of a finished run](docs/web_demo_dark.png)). Deep links work, e.g.
+system (the ◐ button overrides; [dark-theme screenshot of a finished run](docs/web_demo_dark.png)). The ant colony streams its first ant mid-cycle, so
+large grids update live too ([36x36 screenshot](docs/web_demo_large.png): 30
+updates/s, median 11 ms solver-state-to-screen on that run); Stop ends any
+solver within milliseconds, including mid-cycle on 49x49 (tested). Deep links work, e.g.
 `/?set=top95&i=12&solver=memetic&limit=6&autorun=1`.
 
 **How it works.** `sudoku_ga/web.py` is standard-library `http.server` (no new
@@ -226,7 +462,7 @@ Findings:
 ### Tests and lint
 
 ```bash
-uv run pytest        # 32 tests: propagation soundness, GA invariants, oracle agreement, web server + streaming
+uv run --group bench pytest   # 77 tests: propagation, GA, ACO/SA/ABC, hybrids, references, oracle, web server + streaming
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -237,17 +473,30 @@ uv run python bench/run_bench.py            # appends to bench/results/runs.csv,
 uv run python bench/report.py               # writes summary.md and time_to_solve.png
 ```
 
+Large-puzzle benchmark (about 3.5 hours on 4 cores; resumable):
+
+```bash
+uv sync --group bench                                   # adds PySAT for the SAT reference
+uv run python bench/large/make_instances.py             # regenerates puzzles/generated/*.jsonl (identical)
+uv run --group bench python bench/large/run_large.py --set test --seeds 0 1 2 \
+    --solvers dfs-mrv aco sa h-guided-restarts ...      # appends to bench/results/large_test.csv
+uv run python bench/large/report_large.py               # large_summary.md and large_success.png
+```
+
 ## Layout
 
 ```
 src/sudoku_ga/   grid.py (I/O, validity)  propagate.py  ga.py  oracle.py  cli.py  gui.py  web.py
+                 cpboard.py (incremental propagation)  aco.py  sa.py  abc_bee.py  hybrid.py
+                 hybrid_prop.py  reference.py (DLX, DFS+singles, SAT)  instances.py  registry.py
 src/sudoku_ga/webstatic/   the browser demo page (index.html, app.js, style.css)
 docs/            screenshots and the scripts that make them
 tests/           pytest suite
 bench/           run_bench.py, report.py, results/ (raw CSV, summary, plot)
+bench/large/     make_instances.py, run_large.py, report_large.py (large-puzzle benchmark)
 legacy/          original 2024 script (ctjacobs-derived GA) + headless wrapper
 instances/       the original 15 puzzles (9x9, 16x16, 25x25)
-puzzles/         Norvig's easy50 / top95 / hardest (MIT, see puzzles/README.md)
+puzzles/         Norvig's easy50 / top95 / hardest (MIT, see puzzles/README.md); generated/ large instances
 ```
 
 ## Licence

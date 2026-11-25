@@ -13,6 +13,7 @@ import numpy as np
 from .abc_bee import ABCConfig, ABCSudoku
 from .aco import ACOConfig, ACOSudoku
 from .hybrid import HybridConfig, HybridSudoku
+from .hybrid_prop import PropHybridSudoku
 from .sa import SAConfig, SASudoku
 
 Factory = Callable[[np.ndarray, int, "float | None"], object]
@@ -48,6 +49,14 @@ META: dict[str, tuple[str, str, str, Factory]] = {
         "Open cells",
         "Restart",
         lambda p, s, t: HybridSudoku(p, HybridConfig(mode="guided-restarts", time_limit=t), s),
+    ),
+    "h-prop-guided-restarts": (
+        "Hybrid: DFS+MRV+singles, pheromone value order + Luby restarts",
+        "Open cells",
+        "Restart",
+        lambda p, s, t: PropHybridSudoku(
+            p, HybridConfig(mode="prop-guided-restarts", luby_unit=200, time_limit=t), s
+        ),
     ),
     "h-portfolio-shared": (
         "Hybrid: ACO racing restart DFS, shared pheromone",
