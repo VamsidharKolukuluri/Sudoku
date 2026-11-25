@@ -87,7 +87,7 @@ def test_cli_solver_switch(solver, capsys):
         assert out["solved"]
 
 
-@pytest.mark.parametrize("mode", ["prop-restarts", "prop-guided-restarts"])
+@pytest.mark.parametrize("mode", ["prop-restarts", "prop-guided-restarts", "prop-interleaved"])
 def test_prop_hybrids(mode, top95):
     from sudoku_ga.hybrid_prop import PropHybridSudoku, ordered_prop_dfs
 

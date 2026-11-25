@@ -11,6 +11,10 @@ with naked/hidden-singles propagation after every assignment
 * ``"prop-restarts"``: propagating DFS, random value order, Luby restarts.
 * ``"prop-guided-restarts"``: the same, with pheromone-sampled value order
   and equal-time ACS slices between restarts (as ``guided-restarts``).
+* ``"prop-interleaved"``: control for the previous one: the same equal-time
+  ACS slices, but the DFS ignores the pheromone (random value order), so
+  any difference between the two is due to the guidance, not to running
+  the colony as well.
 
 Compared against ``dfs-prop`` (no restarts, ascending order) this isolates
 what restarts and pheromone guidance add once propagation is present.
@@ -27,7 +31,7 @@ from .cpboard import Board
 from .hybrid import MODES as BASE_MODES
 from .hybrid import HybridConfig, HybridSudoku
 
-MODES = ("prop-restarts", "prop-guided-restarts")
+MODES = ("prop-restarts", "prop-guided-restarts", "prop-interleaved")
 
 
 class _Abort(Exception):
@@ -107,6 +111,7 @@ class PropHybridSudoku(HybridSudoku):
         base_mode = "restarts" if cfg.mode == "prop-restarts" else "guided-restarts"
         super().__init__(puzzle, HybridConfig(**{**cfg.__dict__, "mode": base_mode}), seed)
         self.dfs = ordered_prop_dfs
+        self.use_pheromone = cfg.mode != "prop-interleaved"
 
 
 assert set(MODES).isdisjoint(BASE_MODES)

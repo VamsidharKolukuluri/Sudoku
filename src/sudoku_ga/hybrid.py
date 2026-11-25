@@ -185,6 +185,7 @@ class HybridSudoku:
         self.restarts = 0
         self.finisher = ""  # "dfs" or "aco": which component found the solution
         self.dfs = ordered_dfs  # restart-loop search engine (hybrid_prop swaps it)
+        self.use_pheromone = True  # False: interleave the colony but order values at random
 
     # ------------------------------------------------------------ orderings
     def _random_order(self, _cell: int, mask: int) -> list[int]:
@@ -298,7 +299,8 @@ class HybridSudoku:
                         self.finisher = "aco"
                         return out[1].grid()
             i += 1
-            order = self._sampled_order(aco.tau) if aco is not None else self._random_order
+            guided = aco is not None and self.use_pheromone
+            order = self._sampled_order(aco.tau) if guided else self._random_order
             ts = time.perf_counter()
             sol, nodes, status = self.dfs(self.puzzle, order, luby(i) * cfg.luby_unit, poll)
             dfs_time += time.perf_counter() - ts
