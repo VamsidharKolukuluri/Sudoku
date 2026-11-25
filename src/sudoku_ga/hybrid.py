@@ -54,7 +54,7 @@ MODES = ("guided", "restarts", "guided-restarts", "portfolio", "portfolio-shared
 class HybridConfig:
     mode: str = "guided-restarts"
     warmup_cycles: int = 80  # "guided": ACS cycles before the single DFS (tuned: 5/20/80)
-    luby_unit: int = 2000  # nodes; cutoff = luby(i) * luby_unit (tuned: 200/2000/20000)
+    luby_unit: int = 200  # nodes; cutoff = luby(i) * luby_unit (tuned: 200/2000/20000)
     aco: ACOConfig = field(default_factory=ACOConfig)
     report_every: int = 256  # DFS nodes between callbacks / stop checks
     time_limit: float | None = None
