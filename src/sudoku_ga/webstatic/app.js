@@ -10,8 +10,10 @@ const S = {
   sets: [], puzzle: null, n: 9, b: 3, fixed: null, job: null, es: null,
   hist: [], pending: null, dirtyChart: false, running: false, solver: "memetic",
   cells: [], shownText: [], shownCls: [], stopAt: 0, lastGrid: null,
-  rateTimes: [], lats: [],
+  rateTimes: [], lats: [], costWord: "conflicts",
 };
+const GA_SOLVERS = ["memetic", "no-ls", "no-prop", "plain"];
+const GA_CHART_TITLE = $("chart-title").innerHTML;
 
 // ------------------------------------------------------------------ theme
 const THEMES = ["auto", "light", "dark"];
@@ -153,9 +155,12 @@ function frame() {
   if (d) {
     S.pending = null;
     renderGrid(d.grid);
-    if (d.generation != null) { $("s-gen").textContent = fmtInt(d.generation); $("s-best").textContent = d.best; $("s-evals").textContent = fmtInt(d.evals); }
+    if (d.phase === "reference") {
+      $("s-best").textContent = d.best;
+      status((d.solved ? `Solved in ${fmtTime(d.elapsed)}` : `Not solved within the time limit`) + "; now timing the exact baseline on the same puzzle (up to 10 s)…", d.solved ? "ok" : "");
+    } else if (d.generation != null) { $("s-gen").textContent = fmtInt(d.generation); $("s-best").textContent = d.best; $("s-evals").textContent = fmtInt(d.evals); }
     else { $("s-gen").textContent = fmtInt(d.nodes); }
-    $("s-time").textContent = fmtTime(d.elapsed);
+    if (d.phase !== "reference") $("s-time").textContent = fmtTime(d.elapsed);
     if (d.t) {
       // setTimeout(0) after the rAF callback runs after this frame is painted.
       setTimeout(() => { measure(Date.now() - d.t); }, 0);
@@ -201,7 +206,7 @@ function loadPuzzle(cells) {
 function status(text, cls = "") { const s = $("status"); s.textContent = text; s.className = "status " + cls; }
 function resetCompare() {
   $("bar-ga").style.width = "0"; $("bar-ex").style.width = "0"; $("t-ga").textContent = "–"; $("t-ex").textContent = "–";
-  $("verdict").textContent = "Run a GA solve to compare it with the 85-line exact solver on the same puzzle.";
+  $("verdict").textContent = "Run a solve to compare it with the 85-line exact baseline (backtracking DFS + MRV) on the same puzzle.";
 }
 
 $("set").onchange = () => {
@@ -262,7 +267,17 @@ async function solve() {
     const m = JSON.parse(e.data);
     S.fixed = m.solver === "oracle" ? null : m.fixed.map((v, i) => (v && !S.puzzle[i] ? 1 : 0));
     const forced = S.fixed ? S.fixed.reduce((a, v) => a + v, 0) : 0;
-    status(m.solver === "oracle" ? "Exact solver searching…" : `Evolving… (${forced} cell${forced === 1 ? "" : "s"} fixed by propagation)`);
+    const ga = GA_SOLVERS.includes(m.solver);
+    if (m.solver !== "oracle") {
+      $("l-gen").textContent = m.iter_label || "Generation";
+      $("l-best").textContent = m.cost_label || "Conflicts";
+      S.costWord = (m.cost_label || "conflicts").toLowerCase();
+      $("chart-title").innerHTML = ga ? GA_CHART_TITLE
+        : `Best cost vs ${(m.iter_label || "iteration").toLowerCase()} <small>(${S.costWord}, 0 = solved · bold: best so far · thin: current)</small>`;
+    }
+    $("bar-ga-label").textContent = ga ? "Genetic algorithm" : (m.label || m.solver).replace(/ \(.*\)$/, "");
+    const verb = ga ? "Evolving" : "Searching";
+    status(m.solver === "oracle" ? "Exact baseline searching…" : `${verb}… (${forced} cell${forced === 1 ? "" : "s"} fixed by propagation)`);
     renderGrid(m.fixed);
   });
   es.addEventListener("progress", (e) => {
@@ -296,8 +311,8 @@ function finish(d) {
   const stopMs = S.stopAt ? Math.round(performance.now() - S.stopAt) : null;
   S.stopAt = 0;
   if (d.solved) status(d.by_propagation ? `Solved by propagation alone in ${fmtTime(d.seconds)}, no evolution needed` : `Solved in ${fmtTime(d.seconds)}` + (d.generations != null ? ` after ${fmtInt(d.generations)} generation${d.generations === 1 ? "" : "s"}` : ""), "ok");
-  else if (d.stopped) status(`Stopped${stopMs != null ? ` (${stopMs} ms after pressing Stop)` : ""}. Best: ${d.best ?? "–"} conflicts`);
-  else status(d.generations != null ? `Not solved within the time limit. Best: ${d.best} conflicts` : "No solution: the puzzle is inconsistent", "bad");
+  else if (d.stopped) status(`Stopped${stopMs != null ? ` (${stopMs} ms after pressing Stop)` : ""}. Best: ${d.best ?? "–"} ${S.costWord}`);
+  else status(d.generations != null ? `Not solved within the time limit. Best: ${d.best} ${S.costWord}` : "No solution: the puzzle is inconsistent", "bad");
   compare(d);
   S.dirtyChart = true; schedule();
 }
@@ -315,6 +330,16 @@ function compare(d) {
   $("bar-ga").style.width = (100 * ga / top) + "%";
   $("bar-ex").style.width = (100 * ex.seconds / top) + "%";
   let v;
+  if (!GA_SOLVERS.includes(S.solver)) {
+    const k = ga / (ex.seconds || 1e-9);
+    if (d.by_propagation) v = "Constraint propagation alone solved this one.";
+    else if (d.solved && !ex.solved) v = `Solved, while the exact baseline (DFS + MRV) did not finish within its ${fmtTime(ex.seconds)} cap.`;
+    else if (d.solved) v = k >= 1.5 ? `The exact baseline was ${k >= 10 ? Math.round(k).toLocaleString("en-US") : k.toFixed(1)}× faster here.` : k <= 1 / 1.5 ? `${(1 / k).toFixed(1)}× faster than the exact baseline (DFS + MRV) on this puzzle.` : "About as fast as the exact baseline.";
+    else if (d.stopped) v = ex.solved ? `Stopped early. The exact baseline needs ${fmtTime(ex.seconds)} for this puzzle.` : "Stopped early.";
+    else v = ex.solved ? `Not solved in time; the exact baseline needs ${fmtTime(ex.seconds)}.` : "Neither this solver nor the exact baseline (capped) finished.";
+    $("verdict").textContent = v;
+    return;
+  }
   if (d.by_propagation) v = "Constraint propagation alone solved this one; the GA never had to evolve.";
   else if (d.solved && ex.seconds > 0) {
     const k = ga / ex.seconds;

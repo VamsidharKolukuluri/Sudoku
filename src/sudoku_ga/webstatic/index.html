@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sudoku GA live demo</title>
+<title>Sudoku solvers, live</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="top">
   <div>
-    <h1>Sudoku, solved live by a genetic algorithm</h1>
+    <h1>Sudoku, solved live by a genetic algorithm (and friends)</h1>
     <p class="sub">Pick a puzzle and press <b>Solve</b>. The real Python solver runs on this machine and streams every step here.</p>
   </div>
   <button id="theme" class="ghost" type="button" title="Switch light / dark theme" aria-label="Switch theme">◐</button>
@@ -68,18 +68,18 @@
   <section class="panel side">
     <div class="stats">
       <div><span id="l-gen">Generation</span><b id="s-gen">–</b></div>
-      <div><span>Conflicts</span><b id="s-best">–</b></div>
+      <div><span id="l-best">Conflicts</span><b id="s-best">–</b></div>
       <div><span>Evaluations</span><b id="s-evals">–</b></div>
       <div><span>Elapsed</span><b id="s-time">–</b></div>
     </div>
-    <h2>Fitness vs generation <small>(conflicts, 0 = solved · bold: best so far · thin: current population)</small></h2>
+    <h2 id="chart-title">Fitness vs generation <small>(conflicts, 0 = solved · bold: best so far · thin: current population)</small></h2>
     <canvas id="chart" height="200" aria-label="Best fitness per generation"></canvas>
 
-    <h2>GA vs exact solver</h2>
+    <h2>Solver vs exact baseline</h2>
     <div id="compare" class="compare">
-      <div class="bar"><span>Genetic algorithm</span><i id="bar-ga"></i><b id="t-ga">–</b></div>
-      <div class="bar"><span>Exact solver</span><i id="bar-ex"></i><b id="t-ex">–</b></div>
-      <p id="verdict" class="verdict">Run a GA solve to compare it with the 85-line exact solver on the same puzzle.</p>
+      <div class="bar"><span id="bar-ga-label">Genetic algorithm</span><i id="bar-ga"></i><b id="t-ga">–</b></div>
+      <div class="bar"><span>Exact baseline (DFS + MRV)</span><i id="bar-ex"></i><b id="t-ex">–</b></div>
+      <p id="verdict" class="verdict">Run a solve to compare it with the 85-line exact baseline (backtracking DFS + MRV) on the same puzzle.</p>
     </div>
     <p id="link" class="link" title="Measured in this browser">Live link: idle</p>
   </section>

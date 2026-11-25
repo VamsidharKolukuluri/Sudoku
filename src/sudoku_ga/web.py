@@ -36,6 +36,8 @@ import numpy as np
 from .ga import GAConfig, MemeticSudokuGA
 from .grid import givens_consistent, is_solution, load_puzzles, parse_instance, parse_line
 from .oracle import solve_exact
+from .registry import META
+from .registry import build as build_solver
 
 STREAM_HZ = 30  # max progress events per second per stream
 MAX_ACTIVE = 4  # concurrent solves across all clients
@@ -52,7 +54,8 @@ SOLVERS = {
         "Plain GA (no propagation, no local search)",
         {"propagation": False, "local_search": False},
     ),
-    "oracle": ("Exact solver (DFS + MRV)", None),
+    **{k: (v[0], None) for k, v in META.items()},  # ACO, SA, ABC, hybrids
+    "oracle": ("Exact baseline (backtracking DFS + MRV)", None),
 }
 
 
@@ -77,6 +80,17 @@ def _puzzle_sets() -> list[dict]:
                 {"label": f"{fname} #{i}", "cells": _flat(g)} for i, g in enumerate(load_puzzles(f))
             ]
             sets.append({"id": fname, "name": name, "puzzles": items})
+    gen = ROOT / "puzzles" / "generated" / "test.jsonl"
+    if gen.exists():
+        items = []
+        for line in gen.read_text().splitlines():
+            d = json.loads(line)
+            if d["n"] >= 16:
+                label = f"{d['n']}x{d['n']}, {d['p']:.0%} givens, #{d['id'].rsplit('-', 1)[1]}"
+                items.append({"label": label, "cells": d["cells"]})
+        sets.append(
+            {"id": "large", "name": "Generated large (Lewis-style, 16x16-49x49)", "puzzles": items}
+        )
     return sets
 
 
@@ -102,8 +116,8 @@ def parse_text(text: str) -> np.ndarray:
 def check_puzzle(cells: list) -> np.ndarray:
     n = math.isqrt(len(cells))
     b = math.isqrt(n)
-    if n * n != len(cells) or b * b != n or b < 2 or b > 5:
-        raise ValueError("puzzle must be 4x4, 9x9, 16x16 or 25x25")
+    if n * n != len(cells) or b * b != n or b < 2 or b > 7:
+        raise ValueError("puzzle must be 4x4, 9x9, 16x16, 25x25, 36x36 or 49x49")
     try:
         grid = np.array([int(v) for v in cells], dtype=np.int16).reshape(n, n)
     except (TypeError, ValueError) as exc:
@@ -191,6 +205,8 @@ def _run_job(job: Job) -> None:
     try:
         if job.solver == "oracle":
             done = _run_oracle(job)
+        elif job.solver in META:
+            done = _run_meta(job)
         else:
             done = _run_ga(job)
     except Exception as exc:  # surface solver errors to the page instead of hanging it
@@ -202,7 +218,16 @@ def _run_ga(job: Job) -> dict:
     cfg = GAConfig(max_generations=10**9, time_limit=job.time_limit, **SOLVERS[job.solver][1])
     t0 = time.perf_counter()
     ga = MemeticSudokuGA(job.puzzle, cfg, seed=job.seed)
-    job.set_meta({"solver": job.solver, "n": ga.n, "fixed": _flat(ga.prop.grid)})
+    job.set_meta(
+        {
+            "solver": job.solver,
+            "n": ga.n,
+            "fixed": _flat(ga.prop.grid),
+            "cost_label": "Conflicts",
+            "iter_label": "Generation",
+            "label": SOLVERS[job.solver][0],
+        }
+    )
     last = 0.0
     hist = job.history
 
@@ -223,6 +248,7 @@ def _run_ga(job: Job) -> dict:
 
     res = ga.run(callback)
     seconds = time.perf_counter() - t0
+    _publish_reference_phase(job, res.solved, int(res.best_fitness), seconds, res.grid)
     oracle = _oracle_reference(job)
     return {
         "solved": bool(res.solved),
@@ -240,6 +266,100 @@ def _run_ga(job: Job) -> dict:
     }
 
 
+def _run_meta(job: Job) -> dict:
+    """ACO, SA, ABC and the hybrids: same streaming contract as the GA."""
+    t0 = time.perf_counter()
+    solver = build_solver(job.solver, job.puzzle, job.seed, job.time_limit)
+    label, cost_label, iter_label, _ = META[job.solver]
+    fixed = getattr(solver, "base", None)  # ACO: grid after the initial propagation
+    if fixed is not None:
+        fixed_grid = _flat(fixed.grid())
+    elif getattr(solver, "start", None) is not None:  # SA / ABC: propagated start grid
+        fixed_grid = [int(v) for v in solver.start]
+    else:
+        fixed_grid = _flat(job.puzzle)
+    job.set_meta(
+        {
+            "solver": job.solver,
+            "n": int(job.puzzle.shape[0]),
+            "fixed": fixed_grid,
+            "cost_label": cost_label,
+            "iter_label": iter_label,
+            "label": label,
+        }
+    )
+    last = 0.0
+    hist = job.history
+    it_now = [0]
+
+    def evals() -> int:
+        return int(getattr(solver, "steps", 0) or getattr(solver, "moves", 0)
+                   or getattr(solver, "evals", 0) or getattr(solver, "nodes", 0))  # fmt: skip
+
+    def callback(it: int, best: int, grid: np.ndarray) -> bool:
+        nonlocal last
+        it_now[0] = it
+        hist.append(int(best))
+        now = time.perf_counter()
+        if now - last >= 0.005 or best == 0:
+            last = now
+            job.publish(
+                generation=it, best=int(best), evals=evals(), elapsed=now - t0, grid=_flat(grid)
+            )
+        return job.stop.is_set()
+
+    if hasattr(solver, "peek"):  # ACO: show the first ant mid-cycle on big grids
+
+        def peek(ant) -> None:
+            nonlocal last
+            now = time.perf_counter()
+            if now - last >= 0.02:
+                last = now
+                g = ant.grid()
+                job.publish(
+                    generation=it_now[0] + 1,
+                    best=int((g == 0).sum()),
+                    evals=evals(),
+                    elapsed=now - t0,
+                    grid=_flat(g),
+                )
+
+        solver.peek = peek
+    res = solver.run(callback, stop=job.stop)
+    seconds = time.perf_counter() - t0
+    _publish_reference_phase(job, res.solved, int(res.best_cost), seconds, res.grid)
+    oracle = _oracle_reference(job)
+    return {
+        "solved": bool(res.solved),
+        "valid": bool(is_solution(res.grid, job.puzzle)),
+        "stopped": bool(res.stopped),
+        "best": int(res.best_cost),
+        "generations": int(res.iterations),
+        "evals": evals(),
+        "restarts": int(res.restarts),
+        "forced": int(res.forced_cells),
+        "by_propagation": bool(res.solved and res.iterations == 0 and not res.nodes),
+        "seconds": seconds,
+        "grid": _flat(res.grid),
+        "oracle": oracle,
+        "finisher": getattr(solver, "finisher", ""),
+    }
+
+
+def _publish_reference_phase(job: Job, solved: bool, best: int, seconds: float, grid) -> None:
+    """Show the final grid at once while the exact baseline is being timed."""
+    if job.stop.is_set():
+        return
+    job.publish(
+        generation=None,
+        phase="reference",
+        solved=bool(solved),
+        best=best,
+        elapsed=seconds,
+        grid=_flat(grid),
+    )
+
+
 def _oracle_reference(job: Job) -> dict:
     """Time the exact solver on the same puzzle (capped) for the side-by-side."""
     t0 = time.perf_counter()
@@ -252,7 +372,9 @@ def _oracle_reference(job: Job) -> dict:
 
 def _run_oracle(job: Job) -> dict:
     n = job.puzzle.shape[0]
-    job.set_meta({"solver": "oracle", "n": n, "fixed": _flat(job.puzzle)})
+    job.set_meta(
+        {"solver": "oracle", "n": n, "fixed": _flat(job.puzzle), "label": SOLVERS["oracle"][0]}
+    )
     t0 = time.perf_counter()
     last = 0.0
 

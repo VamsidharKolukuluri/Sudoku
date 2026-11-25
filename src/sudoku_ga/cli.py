@@ -6,8 +6,11 @@ import argparse
 import json
 import sys
 
+import numpy as np
+
 from .ga import GAConfig, MemeticSudokuGA
 from .grid import format_grid, is_solution, load_puzzles
+from .registry import META
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -16,6 +19,12 @@ def _build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("solve", help="solve one puzzle")
     s.add_argument("puzzle", help="puzzle file (instance or one-per-line format) or 81-char string")
     s.add_argument("--index", type=int, default=0, help="which puzzle of a multi-puzzle file")
+    s.add_argument(
+        "--solver",
+        default="memetic",
+        choices=["memetic", "oracle", *META],
+        help="memetic GA (default), exact baseline (oracle), ACO, SA, ABC or a hybrid",
+    )
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--pop", type=int, default=GAConfig.pop_size, help="population size")
     s.add_argument("--gens", type=int, default=GAConfig.max_generations, help="generation cap")
@@ -44,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     puzzles = load_puzzles(args.puzzle)
     puzzle = puzzles[args.index]
+    if args.solver != "memetic":
+        return _solve_other(args, puzzle)
     cfg = GAConfig(
         pop_size=args.pop,
         elites=min(GAConfig.elites, max(1, args.pop // 5)),
@@ -86,6 +97,56 @@ def main(argv: list[str] | None = None) -> int:
         for k, v in stats.items():
             print(f"{k:>24}: {v}")
     return 0 if result.solved else 1
+
+
+def _solve_other(args, puzzle) -> int:
+    """Exact baseline, ACO, SA, ABC or a hybrid (headless only)."""
+    import time
+
+    if args.solver == "oracle":
+        from .oracle import solve_exact
+
+        t0 = time.perf_counter()
+        limit = args.time_limit
+        sols, nodes = solve_exact(
+            puzzle, progress=lambda *_: limit is not None and time.perf_counter() - t0 > limit
+        )
+        grid = sols[0] if sols else puzzle
+        stats = {"solved": bool(sols), "nodes": nodes, "seconds": time.perf_counter() - t0}
+    else:
+        from .registry import build
+
+        r = build(args.solver, puzzle, args.seed, args.time_limit).run()
+        grid = r.grid
+        stats = {
+            "solved": r.solved,
+            "best_cost": r.best_cost,
+            "iterations": r.iterations,
+            "evals": r.evals,
+            "restarts": r.restarts,
+            "nodes": r.nodes,
+            "seconds": r.seconds,
+            "forced_by_propagation": r.forced_cells,
+        }
+    stats = {
+        "solver": args.solver,
+        **stats,
+        "valid": bool(is_solution(grid, puzzle)),
+        "seed": args.seed,
+        "givens": int((puzzle > 0).sum()),
+    }
+    stats["seconds"] = round(stats["seconds"], 4)
+    if args.json:
+        print(json.dumps({**stats, "grid": np.asarray(grid).tolist()}))
+    else:
+        print("Puzzle:")
+        print(format_grid(puzzle))
+        print("\nSolution:" if stats["solved"] else "\nBest grid found (not solved):")
+        print(format_grid(np.asarray(grid)))
+        print()
+        for k, v in stats.items():
+            print(f"{k:>24}: {v}")
+    return 0 if stats["solved"] else 1
 
 
 if __name__ == "__main__":

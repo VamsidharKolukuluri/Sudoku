@@ -95,8 +95,13 @@ def test_static_and_catalogue(server):
     assert len(sets["top95"]["puzzles"]) == 95
     sizes = {len(p["cells"]) for p in sets["repo"]["puzzles"]}
     assert sizes == {81, 256, 625}
-    solvers = {s["id"] for s in json.loads(get(server, "/api/solvers")[2])}
-    assert {"memetic", "no-ls", "no-prop", "plain", "oracle"} == solvers
+    sizes = {len(p["cells"]) for p in sets["large"]["puzzles"]}
+    assert sizes == {16**2, 25**2, 36**2, 49**2}
+    solvers = {s["id"]: s["name"] for s in json.loads(get(server, "/api/solvers")[2])}
+    assert {"memetic", "no-ls", "no-prop", "plain", "oracle", "aco", "sa", "abc"} <= set(solvers)
+    assert {"h-restarts", "h-guided-restarts", "h-portfolio-shared"} <= set(solvers)
+    assert solvers["oracle"] == "Exact baseline (backtracking DFS + MRV)"
+    assert next(iter(solvers)) == "memetic"  # the page's default solver
 
 
 def test_parse(server):
@@ -131,7 +136,8 @@ def test_ga_solve_streams_progress_then_done(server, easy_ga):
     start, done = evs[0][1], evs[-1][1]
     assert start["n"] == 9 and len(start["fixed"]) == 81
     for _, p, _ in evs[1:-1]:
-        assert len(p["grid"]) == 81 and p["best"] >= 0 and "t" in p and p["evals"] > 0
+        assert len(p["grid"]) == 81 and p["best"] >= 0 and "t" in p
+        assert p.get("phase") == "reference" or p["evals"] > 0  # final grid, oracle timing
     assert done["solved"] and done["valid"] and not done["stopped"]
     grid = np.array(done["grid"]).reshape(9, 9)
     assert is_solution(grid, easy_ga)
@@ -204,3 +210,41 @@ def test_disconnect_stops_orphaned_solve(server, top95):
     while job.done is None and time.monotonic() < deadline:
         time.sleep(0.05)
     assert job.done is not None and job.done["stopped"]
+
+
+@pytest.mark.parametrize("solver", ["aco", "sa", "abc", "h-restarts", "h-guided-restarts"])
+def test_new_solvers_stream_and_solve(server, top95, solver):
+    status, d = solve(server, top95[12], client=f"m-{solver}", solver=solver, time_limit=30)
+    assert status == 200
+    evs = events(server, d["job"])
+    start, done = evs[0][1], evs[-1][1]
+    assert evs[0][0] == "start" and evs[-1][0] == "done"
+    assert start["cost_label"] and start["iter_label"] and len(start["fixed"]) == 81
+    for _, p, _ in evs[1:-1]:
+        assert len(p["grid"]) == 81 and p["best"] >= 0
+    if done["solved"]:  # SA/ABC may not solve this hard puzzle in 30 s
+        assert done["valid"] and is_solution(np.array(done["grid"]).reshape(9, 9), top95[12])
+    else:
+        assert solver in ("sa", "abc")
+
+
+@pytest.mark.parametrize("solver", ["aco", "h-portfolio-shared"])
+def test_stop_is_fast_on_49x49(server, solver):
+    status, _, body = get(server, "/api/puzzles")
+    large = next(s for s in json.loads(body) if s["id"] == "large")
+    cells = next(p["cells"] for p in large["puzzles"] if len(p["cells"]) == 49 * 49)
+    status, d = solve(server, cells, client=f"big-{solver}", solver=solver, time_limit=60)
+    assert status == 200
+    stopped_at = {}
+
+    def on_event(ev, data):
+        if ev == "progress" and not stopped_at:
+            stopped_at["t"] = time.monotonic()
+            post(server, "/api/stop", {"job": d["job"]})
+
+    evs = events(server, d["job"], on_event)
+    done = evs[-1][1]
+    if done["solved"]:
+        return  # solved before the first progress event could stop it
+    assert done["stopped"]
+    assert evs[-1][2] - stopped_at["t"] < 3  # real figure: tens of ms
