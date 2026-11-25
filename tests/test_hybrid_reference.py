@@ -65,12 +65,15 @@ def test_reference_solvers(top95, instances):
 
 def test_sat_reference(top95):
     pytest.importorskip("pysat")
-    from sudoku_ga.reference import solve_sat
+    from sudoku_ga.reference import solve_sat, solve_sat_capped
 
     p = generate(25, 0.45, 1)[0]
-    g, _, stopped = solve_sat(p)
-    assert not stopped and is_solution(g, p)
-    assert is_solution(solve_sat(top95[12])[0], top95[12])
+    g, _, secs = solve_sat(p)
+    assert is_solution(g, p) and secs > 0
+    r = solve_sat_capped(top95[12], 20)
+    assert not r["stopped"] and is_solution(r["grid"], top95[12])
+    r = solve_sat_capped(generate(36, 0.45, 101)[0], 0.01)  # cannot finish in 10 ms
+    assert r["stopped"] and r["grid"] is None
 
 
 @pytest.mark.parametrize("solver", ["oracle", "aco", "sa", "h-restarts"])

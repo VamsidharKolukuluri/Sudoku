@@ -65,7 +65,7 @@ def run_one(spec: str, cells: list[int], n: int, seed: int, limit: float) -> dic
     from sudoku_ga.ga import GAConfig, MemeticSudokuGA
     from sudoku_ga.hybrid import HybridConfig, HybridSudoku
     from sudoku_ga.oracle import solve_exact
-    from sudoku_ga.reference import solve_dfs_prop, solve_dlx, solve_sat, timed
+    from sudoku_ga.reference import solve_dfs_prop, solve_dlx, solve_sat_capped, timed
     from sudoku_ga.sa import SAConfig, SASudoku
 
     puzzle = np.array(cells, dtype=np.int8).reshape(n, n)
@@ -75,8 +75,11 @@ def run_one(spec: str, cells: list[int], n: int, seed: int, limit: float) -> dic
         t0 = time.perf_counter()
         sols, nodes = solve_exact(puzzle, progress=lambda *_: time.perf_counter() - t0 > limit)
         out = dict(grid=sols[0] if sols else None, seconds=time.perf_counter() - t0, nodes=nodes)
-    elif name in ("dlx", "dfs-prop", "sat"):
-        fn = {"dlx": solve_dlx, "dfs-prop": solve_dfs_prop, "sat": solve_sat}[name]
+    elif name == "sat":
+        r = solve_sat_capped(puzzle, limit)
+        out = dict(grid=r["grid"], seconds=r["seconds"], nodes=r["work"])
+    elif name in ("dlx", "dfs-prop"):
+        fn = {"dlx": solve_dlx, "dfs-prop": solve_dfs_prop}[name]
         r = timed(fn, puzzle, limit)
         out = dict(grid=r["grid"], seconds=r["seconds"], nodes=r["work"])
     elif name == "memetic":

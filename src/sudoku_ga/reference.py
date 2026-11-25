@@ -19,13 +19,17 @@ methods, so that a "win" over the baseline can be put in perspective:
   1.9.5 through PySAT (``uv sync --group bench``). A compiled CDCL solver,
   so it is not a like-for-like comparison with the Python solvers.
 
-Both return ``(grid or None, work, stopped)`` and accept a ``stop()``
-predicate that is polled (DLX every 1024 nodes; SAT via an interrupt timer).
+``solve_dlx`` and ``solve_dfs_prop`` return ``(grid or None, work, stopped)``
+and poll a ``stop()`` predicate; the SAT solver cannot be interrupted through
+PySAT, so the benchmark runs it in a child process killed at the cap
+(``solve_sat_capped``).
 """
 
 from __future__ import annotations
 
-import threading
+import json
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 
@@ -204,42 +208,67 @@ def sat_clauses(puzzle: np.ndarray) -> tuple[list[list[int]], Callable[[int, int
     return clauses, var
 
 
-def solve_sat(
-    puzzle: np.ndarray, stop: Callable[[], bool] | None = None
-) -> tuple[np.ndarray | None, int, bool]:
+def solve_sat(puzzle: np.ndarray) -> tuple[np.ndarray | None, int, float]:
+    """Solve in-process with CaDiCaL; returns ``(grid or None, conflicts, seconds)``.
+
+    PySAT's CaDiCaL binding cannot be interrupted, so use
+    ``solve_sat_capped`` when a time cap matters.
+    """
     from pysat.solvers import Solver  # optional dependency (bench group)
 
+    t0 = time.perf_counter()
     puzzle = np.asarray(puzzle)
     n = puzzle.shape[0]
     clauses, var = sat_clauses(puzzle)
     with Solver(name="cadical195", bootstrap_with=clauses) as s:
-        done = threading.Event()
-        interrupted = [False]
-
-        def watch():
-            while not done.wait(0.01):
-                if stop is not None and stop():
-                    interrupted[0] = True
-                    s.interrupt()
-                    return
-
-        w = threading.Thread(target=watch, daemon=True)
-        w.start()
-        ok = s.solve_limited(expect_interrupt=True)
-        done.set()
-        w.join()
+        ok = s.solve()
         stats = s.accum_stats() or {}
         work = int(stats.get("conflicts", 0))
-        if not ok:
-            return None, work, interrupted[0]
-        model = set(lit for lit in s.get_model() if lit > 0)
+        model = set(lit for lit in s.get_model() if lit > 0) if ok else set()
+    if not ok:
+        return None, work, time.perf_counter() - t0
     g = np.zeros((n, n), dtype=np.int8)
     for r in range(n):
         for c in range(n):
             for v in range(n):
                 if var(r, c, v) in model:
                     g[r, c] = v + 1
-    return g, work, False
+    return g, work, time.perf_counter() - t0
+
+
+def _sat_child() -> None:
+    data = json.loads(sys.stdin.read())
+    n = int(round(len(data) ** 0.5))
+    g, work, secs = solve_sat(np.array(data, dtype=np.int8).reshape(n, n))
+    print(json.dumps({"grid": None if g is None else g.ravel().tolist(), "work": work,
+                      "seconds": secs}))  # fmt: skip
+
+
+def solve_sat_capped(puzzle: np.ndarray, limit: float) -> dict:
+    """``solve_sat`` in a child process that is killed after ``limit`` seconds.
+
+    ``seconds`` is measured inside the child (encoding + solving, without
+    interpreter start-up); a run counts only if it finished within ``limit``.
+    """
+    puzzle = np.asarray(puzzle)
+    code = "from sudoku_ga.reference import _sat_child; _sat_child()"
+    try:
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            input=json.dumps(puzzle.ravel().tolist()),
+            capture_output=True,
+            text=True,
+            timeout=limit + 3.0,  # + start-up allowance; the cap is checked below
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        return {"grid": None, "work": 0, "stopped": True, "seconds": limit}
+    d = json.loads(out.stdout)
+    n = puzzle.shape[0]
+    grid = None if d["grid"] is None else np.array(d["grid"], dtype=np.int8).reshape(n, n)
+    if d["seconds"] > limit:
+        return {"grid": None, "work": d["work"], "stopped": True, "seconds": limit}
+    return {"grid": grid, "work": d["work"], "stopped": False, "seconds": d["seconds"]}
 
 
 def timed(fn, puzzle: np.ndarray, limit: float, stop_event=None) -> dict:
