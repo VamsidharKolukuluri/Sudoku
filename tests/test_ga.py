@@ -106,3 +106,13 @@ def test_ga_runs_on_16x16_without_propagation(instances):
     p = instances[14]  # instance-15, 16x16
     r = solve(p, seed=0, config=GAConfig(propagation=False, time_limit=30))
     assert r.solved and is_solution(r.grid, p) and r.generations >= 1
+
+
+def test_callback_can_stop_run(top95):
+    from sudoku_ga import GAConfig, MemeticSudokuGA
+
+    ga = MemeticSudokuGA(top95[12], GAConfig(max_generations=10_000), seed=0)
+    res = ga.run(callback=lambda gen, best, grid: gen >= 4)
+    assert res.stopped and not res.solved
+    assert res.generations == 5
+    assert res.best_fitness == min(res.history)

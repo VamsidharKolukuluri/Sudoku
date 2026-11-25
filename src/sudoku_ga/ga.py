@@ -64,6 +64,7 @@ class GAResult:
     forced_cells: int
     solved_by_propagation: bool
     history: list[int] = field(default_factory=list)
+    stopped: bool = False  # the callback asked the run to stop early
 
 
 def _onehot_counts(pop: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -255,12 +256,22 @@ class MemeticSudokuGA:
             pop[who, r, b] = va
 
     # ------------------------------------------------------------------ run
-    def run(self, callback: Callable[[int, int, np.ndarray], None] | None = None) -> GAResult:
+    def run(
+        self, callback: Callable[[int, int, np.ndarray], bool | None] | None = None
+    ) -> GAResult:
+        """Evolve until solved, ``max_generations`` or ``time_limit``.
+
+        ``callback(generation, best_fitness, best_grid)`` is called once per
+        generation; if it returns a truthy value the run stops and returns the
+        best grid found so far with ``stopped=True``.
+        """
         cfg = self.cfg
         t0 = time.perf_counter() - self.setup_seconds
         history: list[int] = []
 
-        def result(solved: bool, grid: np.ndarray, best: int, gens: int, restarts: int):
+        def result(
+            solved: bool, grid: np.ndarray, best: int, gens: int, restarts: int, stopped=False
+        ):
             return GAResult(
                 solved=solved,
                 grid=grid,
@@ -273,6 +284,7 @@ class MemeticSudokuGA:
                 forced_cells=self.prop.forced,
                 solved_by_propagation=self.prop.solved,
                 history=history,
+                stopped=stopped,
             )
 
         if self.prop.contradiction:
@@ -299,8 +311,7 @@ class MemeticSudokuGA:
                 pop, fit = pop[order], fit[order]
             best = int(fit[0])
             history.append(best)
-            if callback:
-                callback(gen, best, pop[0])
+            stop = bool(callback(gen, best, pop[0])) if callback else False
             if best < best_all:
                 best_all, best_grid = best, pop[0].copy()
             if best < best_run:
@@ -309,6 +320,8 @@ class MemeticSudokuGA:
                 stall += 1
             if best == 0:
                 return result(True, pop[0].copy(), 0, gen + 1, restarts)
+            if stop:
+                return result(False, best_grid, best_all, gen + 1, restarts, stopped=True)
             if cfg.time_limit is not None and time.perf_counter() - t0 > cfg.time_limit:
                 break
             if stall >= cfg.restart_after:
@@ -335,6 +348,6 @@ def solve(
     puzzle: np.ndarray,
     seed: int | None = None,
     config: GAConfig | None = None,
-    callback: Callable[[int, int, np.ndarray], None] | None = None,
+    callback: Callable[[int, int, np.ndarray], bool | None] | None = None,
 ) -> GAResult:
     return MemeticSudokuGA(puzzle, config, seed).run(callback)
