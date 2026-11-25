@@ -82,3 +82,19 @@ def test_cli_solver_switch(solver, capsys):
     assert code == (0 if out["solved"] else 1)
     if solver != "sa":
         assert out["solved"]
+
+
+@pytest.mark.parametrize("mode", ["prop-restarts", "prop-guided-restarts"])
+def test_prop_hybrids(mode, top95):
+    from sudoku_ga.hybrid_prop import PropHybridSudoku, ordered_prop_dfs
+
+    p = top95[12]
+    r = PropHybridSudoku(p, HybridConfig(mode=mode, time_limit=20), seed=1).run()
+    assert r.solved and is_solution(r.grid, p)
+    sol, _, status = ordered_prop_dfs(p, None, None, lambda *_: False)
+    assert status == "solved" and is_solution(sol, p)
+    big = generate(36, 0.45, 5)[0]
+    ev = threading.Event()
+    threading.Timer(0.3, ev.set).start()
+    r = PropHybridSudoku(big, HybridConfig(mode=mode, time_limit=30), seed=0).run(stop=ev)
+    assert r.solved or (r.stopped and r.seconds < 3)

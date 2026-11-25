@@ -91,6 +91,11 @@ def run_one(spec: str, cells: list[int], n: int, seed: int, limit: float) -> dic
             solver = SASudoku(puzzle, SAConfig(time_limit=limit), seed)
         elif name == "abc":
             solver = ABCSudoku(puzzle, ABCConfig(time_limit=limit), seed)
+        elif name.startswith("h-prop-"):
+            from sudoku_ga.hybrid_prop import PropHybridSudoku
+
+            cfg = HybridConfig(mode=name[2:], time_limit=limit, **kw)
+            solver = PropHybridSudoku(puzzle, cfg, seed)
         elif name.startswith("h-"):
             cfg = HybridConfig(mode=name[2:], time_limit=limit, **kw)
             solver = HybridSudoku(puzzle, cfg, seed)

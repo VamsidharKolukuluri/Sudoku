@@ -184,6 +184,7 @@ class HybridSudoku:
         self.nodes = 0
         self.restarts = 0
         self.finisher = ""  # "dfs" or "aco": which component found the solution
+        self.dfs = ordered_dfs  # restart-loop search engine (hybrid_prop swaps it)
 
     # ------------------------------------------------------------ orderings
     def _random_order(self, _cell: int, mask: int) -> list[int]:
@@ -299,7 +300,7 @@ class HybridSudoku:
             i += 1
             order = self._sampled_order(aco.tau) if aco is not None else self._random_order
             ts = time.perf_counter()
-            sol, nodes, status = ordered_dfs(self.puzzle, order, luby(i) * cfg.luby_unit, poll)
+            sol, nodes, status = self.dfs(self.puzzle, order, luby(i) * cfg.luby_unit, poll)
             dfs_time += time.perf_counter() - ts
             self.nodes += nodes
             if status == "solved":
