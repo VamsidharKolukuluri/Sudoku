@@ -126,6 +126,12 @@ class MemeticSudokuGA:
         self.pr = np.array(pr, dtype=np.intp)
         self.pa = np.array(pa, dtype=np.intp)
         self.pb = np.array(pb, dtype=np.intp)
+        # Plain-Python views of the domains for the (sequential) row initialiser.
+        self._dom_size = self.domains.sum(axis=2).tolist()
+        self._allowed = [
+            [set((np.flatnonzero(self.domains[r, c]) + 1).tolist()) for c in range(n)]
+            for r in range(n)
+        ]
         self.box_a = (self.pr // b) * b + self.pa // b
         self.box_b = (self.pr // b) * b + self.pb // b
         self.fitness_evals = 0
@@ -135,18 +141,22 @@ class MemeticSudokuGA:
 
     # ------------------------------------------------------------------ init
     def _random_row(self, r: int) -> np.ndarray:
-        """Fill row ``r`` with its missing digits, honouring domains greedily."""
+        """Fill row ``r`` with its missing digits, honouring domains greedily.
+
+        Uses plain Python sets/ints (numpy scalar indexing was ~4x slower here);
+        the random draws are the same as before, so seeded runs are unchanged.
+        """
         row = self.prop.grid[r].copy()
         cols = self.free_cols[r]
         if len(cols) == 0:
             return row
-        remaining = list(self.rng.permutation(self.missing[r]))
-        dom = self.domains[r]
+        remaining = self.rng.permutation(self.missing[r]).tolist()
+        size, allowed = self._dom_size[r], self._allowed[r]
         # Most constrained cells first, random tie-break.
-        order = sorted(cols, key=lambda c: (dom[c].sum(), self.rng.random()))
+        order = sorted(cols.tolist(), key=lambda c: (size[c], self.rng.random()))
         for c in order:
-            legal = [v for v in remaining if dom[c, v - 1]]
-            v = legal[0] if legal else remaining[0]
+            ok = allowed[c]
+            v = next((v for v in remaining if v in ok), remaining[0])
             row[c] = v
             remaining.remove(v)
         return row
