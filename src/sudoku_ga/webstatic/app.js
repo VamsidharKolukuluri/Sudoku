@@ -132,13 +132,13 @@ function drawChart() {
     run = Math.min(run, m);
     xs.push(L + (a / xmax) * pw); cur.push(T + ph - (m / ymax) * ph); best.push(T + ph - (run / ymax) * ph);
   }
-  const line = (ys, color, width) => {
+  const plot = (ys, color, width) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
     ys.forEach((y, k) => (k ? ctx.lineTo(xs[k], y) : ctx.moveTo(xs[k], y)));
     ctx.stroke();
   };
-  line(cur, ink, 0.8);
-  line(best, css.getPropertyValue("--chart"), 2);
+  plot(cur, ink, 0.8);
+  plot(best, css.getPropertyValue("--chart"), 2);
 }
 
 // ------------------------------------------------------------- live frame
@@ -295,7 +295,7 @@ function finish(d) {
   $("s-time").textContent = fmtTime(d.seconds);
   const stopMs = S.stopAt ? Math.round(performance.now() - S.stopAt) : null;
   S.stopAt = 0;
-  if (d.solved) status(d.by_propagation ? `Solved by propagation alone in ${fmtTime(d.seconds)}, no evolution needed` : `Solved in ${fmtTime(d.seconds)}` + (d.generations != null ? ` after ${fmtInt(d.generations)} generations` : ""), "ok");
+  if (d.solved) status(d.by_propagation ? `Solved by propagation alone in ${fmtTime(d.seconds)}, no evolution needed` : `Solved in ${fmtTime(d.seconds)}` + (d.generations != null ? ` after ${fmtInt(d.generations)} generation${d.generations === 1 ? "" : "s"}` : ""), "ok");
   else if (d.stopped) status(`Stopped${stopMs != null ? ` (${stopMs} ms after pressing Stop)` : ""}. Best: ${d.best ?? "–"} conflicts`);
   else status(d.generations != null ? `Not solved within the time limit. Best: ${d.best} conflicts` : "No solution: the puzzle is inconsistent", "bad");
   compare(d);

@@ -408,8 +408,9 @@ class Handler(BaseHTTPRequestHandler):
             while True:
                 # Coalesce: wait for the next frame slot, then send only the latest state.
                 wait = next_due - time.monotonic()
-                if wait > 0:
-                    time.sleep(wait)
+                if wait > 0:  # ...but a finished (or stopped) run is reported at once
+                    with job.cond:
+                        job.cond.wait_for(lambda: job.done is not None, timeout=wait)
                 with job.cond:
                     changed = job.cond.wait_for(
                         lambda s=seen, m=meta_sent: (

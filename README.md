@@ -4,8 +4,9 @@ A numpy-vectorised **memetic (hybrid) genetic algorithm** for Sudoku (9x9, 16x16
 25x25): constraint propagation shrinks the search space, a permutation encoding
 makes one constraint family impossible to violate, and a cheap local search polishes
 the elites. It ships with an exact solver used as a correctness oracle, a
-benchmark against this repository's original GA, ablations, and a Tkinter viewer
-with a live Fitness-vs-Generation plot.
+benchmark against this repository's original GA, ablations, a Tkinter viewer
+with a live Fitness-vs-Generation plot, and a local **browser demo** that streams
+the running solver to a web page in real time (`uv run sudoku-ga web`).
 
 > **Scope, honestly.** A GA is not a good way to solve Sudoku. The ~85-line exact
 > solver in `oracle.py` solves every benchmark puzzle in at most 0.13 s; the GA
@@ -125,6 +126,7 @@ uv run sudoku-ga solve puzzles/easy50.txt --index 7 --pop 150 --gens 5000
 uv run sudoku-ga solve "4.....8.5.3..........7......2.....6.....8.4......1.......6.3.7.5..2.....1.4......" --time-limit 10 --json
 uv run sudoku-ga solve instances/instance-1.txt --gui   # Tkinter grid + live fitness plot
 uv run sudoku-ga solve puzzles/top95.txt --index 12 --no-propagation --no-local-search   # ablations
+uv run sudoku-ga web                                    # browser demo, see below
 ```
 
 `PUZZLE` is a file in the repo's `instances/` format (header lines then rows,
@@ -135,12 +137,96 @@ cells forced by propagation) and exits non-zero if unsolved.
 
 The `--gui` window keeps the original project's feature (a grid that updates
 during the run beside a live Fitness-vs-Generation plot) and additionally shades
-givens grey, propagation-forced cells blue and conflicting digits red.
+givens grey, propagation-forced cells blue and conflicting digits red. Solve and
+Stop share one button (also Space); closing the window stops the run.
+
+## Browser demo
+
+A local web page that drives the **real Python solver** (nothing is ported to
+JavaScript, nothing is replayed): the grid, fitness chart and stats update live
+while the GA evolves.
+
+```bash
+git clone https://github.com/VamsidharKolukuluri/Sudoku && cd Sudoku
+uv sync
+uv run sudoku-ga web            # prints: Sudoku GA demo running at http://127.0.0.1:8000/
+# open that URL; Ctrl+C stops the server.  --port 0 picks a free port, --open opens a browser
+```
+
+![Browser demo: a hard top95 puzzle mid-run](docs/web_demo.png)
+
+On the page: pick a puzzle set (repo instances 9x9/16x16/25x25, Norvig easy50,
+top95, hardest) and a puzzle, or paste your own (81 characters with `.`/`0` for
+blanks, or an `instances/` file); choose the solver (memetic GA, the three
+ablations, or the exact solver), seed and time limit; press **Solve**
+(<kbd>Enter</kbd>), **Stop** (<kbd>Esc</kbd>) or **Reset** (<kbd>R</kbd>);
+<kbd>[</kbd>/<kbd>]</kbd> step through puzzles. Cells are coloured by origin:
+**given** (grey, bold), **fixed by constraint propagation** (blue) and **filled
+by the solver** (green digits); cells in a row/column/box conflict turn red.
+After every GA run the server times the exact solver on the same puzzle and
+shows both side by side; on easy50 #6, for example, the GA needs ~0.8 s and
+1,138 generations, the exact solver 0.2 ms. Light and dark themes follow the
+system (the ◐ button overrides). Deep links work, e.g.
+`/?set=top95&i=12&solver=memetic&limit=6&autorun=1`.
+
+**How it works.** `sudoku_ga/web.py` is standard-library `http.server` (no new
+dependencies; the page is plain HTML/CSS/JS in `sudoku_ga/webstatic/`, no build
+step, no CDN, works offline). Each solve runs in a worker thread; the GA's
+per-generation callback stores only the *latest* state and checks a stop flag.
+A Server-Sent Events stream sends that state at a fixed 30 updates/s
+(coalesced, with the fitness history sent incrementally), and the page renders
+at most once per animation frame, touching only cells that changed. One running
+solve per browser tab (a second request gets HTTP 409), at most four in total,
+and closing the tab stops its solve. The server binds to 127.0.0.1 only.
+
+**Measured** (Apple M3 Pro, Chrome 149, top95 #12, which keeps the GA busy):
+
+| | |
+|---|---|
+| Update rate on the page | 30 updates/s (server stream 30.2-32.4 events/s) |
+| Latency, solver state to rendered frame | median 3-6 ms, p95 10-15 ms (in the page) |
+| Latency, solver state to client receipt | median 1-2 ms, p95 7-10 ms |
+| Stop to final "stopped" event | 1-8 ms on 9x9; up to ~50 ms on 25x25 (a restart is in progress) |
+| First contentful paint | ~95 ms |
+
+The stream numbers come from a Python SSE client, the page numbers from the
+page's own counters (shown under "Live link"); `docs/capture_demo.py` drives
+headless Chrome over the DevTools protocol to take the screenshots and read
+those counters.
+
+## GUI review (Tkinter, 2024 vs now)
+
+Measured on top95 #12 (hard, the GA does not solve it), 5-20 s runs:
+
+| | legacy 2024 GUI | `--gui` before review | `--gui` now |
+|---|---|---|---|
+| Window with grid + plot | 2.3 s | 0.6 s | 0.6 s |
+| GA speed with the window open | 7.9 gen/s (9.0 headless) | 220 gen/s (1,250 headless) | 1,030 gen/s (1,210 headless) |
+| UI event processing | once per generation: every ~115 ms, worst 1.9 s (re-seeding) | 44/s, worst gap 46 ms | 27/s, worst gap 68 ms |
+| Start / Stop / load another puzzle | no / no / no (command-line path only) | auto-start / no / no | Solve-Stop button + Space / no |
+
+Findings:
+
+- **Legacy GUI**: redraws the whole matplotlib plot with markers and replots every
+  generation (~16 ms each), and the grid it shows is the *last* candidate of the
+  population, not the best one, so the digits on screen do not match the fitness
+  label. Givens are not distinguished, there are no conflict highlights, and
+  closing the window mid-run raises a Tcl error. Kept unchanged in `legacy/` as
+  the historical original.
+- **Current GUI, before this review**: correct colours, but it redrew the plot
+  every 5 generations, which cut the GA to ~18% of its headless speed; there was
+  no Stop, and closing the window mid-run silently restarted the whole GA
+  headless. Fixed: redraws are now time-based (grid at most 30/s, plot at most
+  4/s, unchanged cells skipped), Solve/Stop button, clean close.
+- **Not fixed** (bigger than a small patch): the Tk GUI still runs the GA on the
+  UI thread, so a 25x25 restart can block it for up to ~80 ms; there is no puzzle
+  picker or paste box and no seed/time-limit field (command-line flags only). The
+  browser demo covers these.
 
 ### Tests and lint
 
 ```bash
-uv run pytest        # 23 tests: propagation soundness, GA invariants, fitness, oracle agreement
+uv run pytest        # 32 tests: propagation soundness, GA invariants, oracle agreement, web server + streaming
 uv run ruff check . && uv run ruff format --check .
 ```
 
@@ -154,7 +240,9 @@ uv run python bench/report.py               # writes summary.md and time_to_solv
 ## Layout
 
 ```
-src/sudoku_ga/   grid.py (I/O, validity)  propagate.py  ga.py  oracle.py  cli.py  gui.py
+src/sudoku_ga/   grid.py (I/O, validity)  propagate.py  ga.py  oracle.py  cli.py  gui.py  web.py
+src/sudoku_ga/webstatic/   the browser demo page (index.html, app.js, style.css)
+docs/            screenshots and the scripts that make them
 tests/           pytest suite
 bench/           run_bench.py, report.py, results/ (raw CSV, summary, plot)
 legacy/          original 2024 script (ctjacobs-derived GA) + headless wrapper

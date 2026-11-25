@@ -138,12 +138,16 @@ def main() -> None:
             )
             cdp.call("Page.navigate", url=args.url)
             time.sleep(args.wait)
-            js = "JSON.stringify({...document.body.dataset, status: $('status').textContent})"
+            js = (
+                "JSON.stringify({...document.body.dataset, status: $('status').textContent, "
+                "fcp_ms: Math.round((performance.getEntriesByName('first-contentful-paint')[0]"
+                "|| {}).startTime || -1)})"
+            )
             metrics = cdp.call("Runtime.evaluate", expression=js, returnByValue=True)
             png = cdp.call("Page.captureScreenshot", format="png")["data"]
             with open(args.out, "wb") as f:
                 f.write(base64.b64decode(png))
-            print(metrics["result"]["value"])
+            print(metrics["result"].get("value", metrics))
         finally:
             proc.terminate()
             proc.wait()
