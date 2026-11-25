@@ -6,6 +6,7 @@ benchmark. It is deliberately small; it is not part of the GA.
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 
 import numpy as np
@@ -93,6 +94,11 @@ def solve_exact(
         grid[i] = 0
         return False
 
+    # One recursion level per open cell: 36x36 and larger grids exceed the
+    # default limit of 1000 (pure-Python frames, no C stack growth on 3.11+).
+    # Only ever raised, never restored, so concurrent solves cannot race.
+    if sys.getrecursionlimit() < len(empties) + 200:
+        sys.setrecursionlimit(len(empties) + 200)
     try:
         search(empties)
     except _Abort:
