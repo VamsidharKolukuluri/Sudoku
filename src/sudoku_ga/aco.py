@@ -73,6 +73,13 @@ class ACOSudoku:
         # Flattened pheromone matrix: tau[cell * n + k] for digit k + 1.
         self.tau = [self.tau0] * (self.c * self.n)
         self.steps = 0
+        self.cycles = 0
+        self.best_sol: Board | None = None  # best-so-far ant
+        self.best_pher = 0.0  # its (decaying) dtau
+        self.best_f = -1
+        # Optional hook called with the first ant every 64 steps of a cycle (the
+        # browser demo uses it to stream ants mid-cycle on large grids).
+        self.peek: Callable[[Board], None] | None = None
         self.setup_seconds = time.perf_counter() - t
 
     def _choose(self, cell: int, d: int) -> int:
@@ -102,25 +109,64 @@ class ACOSudoku:
                 return k
         return ks[-1]
 
+    def cycle(self, timer: Timer | None = None) -> tuple[int, Board] | None:
+        """One colony cycle: construct, then global update and BVE.
+
+        Returns ``(f, ant)`` for the cycle's best ant (``f`` fixed cells), or
+        ``None`` if ``timer`` expired / was stopped mid-cycle (no update).
+        """
+        cfg, c, n = self.cfg, self.c, self.n
+        tau, tau0, xi = self.tau, self.tau0, cfg.xi
+        ants = [self.base.copy() for _ in range(cfg.ants)]
+        pos = [self.rng.randrange(c) for _ in range(cfg.ants)]
+        peek = self.peek
+        for step in range(c):
+            if step & 63 == 0:
+                if timer is not None and (timer.stopped() or timer.expired(time.perf_counter())):
+                    return None
+                if peek is not None:
+                    peek(ants[0])
+            for a, ant in enumerate(ants):
+                cell = pos[a]
+                d = ant.dom[cell]
+                if d & (d - 1):  # open (not fixed, not failed)
+                    k = self._choose(cell, d)
+                    ant.assign(cell, k)
+                    j = cell * n + k
+                    tau[j] = tau[j] * (1.0 - xi) + tau0 * xi
+                pos[a] = cell + 1 if cell + 1 < c else 0
+        self.steps += c * cfg.ants
+        self.cycles += 1
+        fs = [ant.fixed_count() for ant in ants]
+        ib = max(range(cfg.ants), key=fs.__getitem__)  # first ant with the max
+        f = fs[ib]
+        add = c / (c - f) if f < c else float("inf")
+        if add > self.best_pher:
+            self.best_sol, self.best_pher, self.best_f = ants[ib], add, f
+        if f < c:
+            # Global update with the best-so-far solution, then BVE.
+            for cell, dd in enumerate(self.best_sol.dom):
+                if dd and not dd & (dd - 1):
+                    j = cell * n + dd.bit_length() - 1
+                    tau[j] = tau[j] * (1.0 - cfg.rho) + cfg.rho * self.best_pher
+            self.best_pher *= 1.0 - cfg.bve
+        return f, ants[ib]
+
     def run(
         self,
         callback: Callable[[int, int, np.ndarray], bool | None] | None = None,
         stop=None,
     ) -> RunResult:
-        cfg, c, n = self.cfg, self.c, self.n
+        cfg, c = self.cfg, self.c
         t0 = time.perf_counter() - self.setup_seconds
         timer = Timer(t0, cfg.time_limit, stop)
-        tau, tau0, xi = self.tau, self.tau0, cfg.xi
         history: list[int] = []
-        best_sol: Board | None = None
-        best_pher = 0.0
-        best_f = -1
 
         def result(solved: bool, grid: np.ndarray, it: int, stopped: bool = False) -> RunResult:
             return RunResult(
                 solved=solved,
                 grid=grid,
-                best_cost=c - max(best_f, 0) if not solved else 0,
+                best_cost=c - max(self.best_f, 0) if not solved else 0,
                 iterations=it,
                 evals=self.steps,
                 seconds=time.perf_counter() - t0,
@@ -137,51 +183,28 @@ class ACOSudoku:
                 return result(True, g, 0)
         it = 0
         for it in range(1, cfg.max_iterations + 1):
-            ants = [self.base.copy() for _ in range(cfg.ants)]
-            pos = [self.rng.randrange(c) for _ in range(cfg.ants)]
-            for step in range(c):
-                if step & 63 == 0 and (timer.stopped() or timer.expired(time.perf_counter())):
-                    return result(False, self._best_grid(best_sol), it - 1, timer.stopped())
-                for a, ant in enumerate(ants):
-                    cell = pos[a]
-                    d = ant.dom[cell]
-                    if d & (d - 1):  # open (not fixed, not failed)
-                        k = self._choose(cell, d)
-                        ant.assign(cell, k)
-                        j = cell * n + k
-                        tau[j] = tau[j] * (1.0 - xi) + tau0 * xi
-                    pos[a] = cell + 1 if cell + 1 < c else 0
-            self.steps += c * cfg.ants
-            fs = [ant.fixed_count() for ant in ants]
-            ib = max(range(cfg.ants), key=fs.__getitem__)  # first ant with the max
-            f = fs[ib]
-            add = c / (c - f) if f < c else float("inf")
-            if add > best_pher:
-                best_sol, best_pher, best_f = ants[ib], add, f
+            out = self.cycle(timer)
+            if out is None:
+                return result(False, self.best_grid(), it - 1, timer.stopped())
+            f, ant = out
             if f == c:
-                g = ants[ib].grid()
+                g = ant.grid()
                 if is_solution(g, self.puzzle):  # always true; checked anyway
                     history.append(0)
                     if callback:
                         callback(it, 0, g)
                     return result(True, g, it)
-            # Global update with the best-so-far solution, then BVE.
-            for cell, dd in enumerate(best_sol.dom):
-                if dd and not dd & (dd - 1):
-                    j = cell * n + dd.bit_length() - 1
-                    tau[j] = tau[j] * (1.0 - cfg.rho) + cfg.rho * best_pher
-            best_pher *= 1.0 - cfg.bve
             history.append(c - f)
-            if callback and callback(it, c - f, ants[ib].grid()):
-                return result(False, self._best_grid(best_sol), it, stopped=True)
+            if callback and callback(it, c - f, ant.grid()):
+                return result(False, self.best_grid(), it, stopped=True)
             if timer.stopped():
-                return result(False, self._best_grid(best_sol), it, stopped=True)
+                return result(False, self.best_grid(), it, stopped=True)
             if timer.expired(time.perf_counter()):
                 break
-        return result(False, self._best_grid(best_sol), it)
+        return result(False, self.best_grid(), it)
 
-    def _best_grid(self, best: Board | None) -> np.ndarray:
-        return (best or self.base).grid()
+    def best_grid(self) -> np.ndarray:
+        return (self.best_sol or self.base).grid()
 
     def pheromone(self) -> np.ndarray:
         """Current pheromone as an ``(n*n, n)`` array (used by the hybrids)."""

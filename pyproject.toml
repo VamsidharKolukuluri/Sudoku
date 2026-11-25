@@ -15,6 +15,9 @@ gui = ["matplotlib>=3.8"]
 sudoku-ga = "sudoku_ga.cli:main"
 
 [dependency-groups]
+bench = [
+    "python-sat>=1.9.dev25",
+]
 dev = ["pytest>=8", "ruff>=0.6", "matplotlib>=3.8", "pandas>=2.2"]
 
 [build-system]
