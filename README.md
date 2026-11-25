@@ -166,7 +166,7 @@ by the solver** (green digits); cells in a row/column/box conflict turn red.
 After every GA run the server times the exact solver on the same puzzle and
 shows both side by side; on easy50 #6, for example, the GA needs ~0.8 s and
 1,138 generations, the exact solver 0.2 ms. Light and dark themes follow the
-system (the ◐ button overrides). Deep links work, e.g.
+system (the ◐ button overrides; [dark-theme screenshot of a finished run](docs/web_demo_dark.png)). Deep links work, e.g.
 `/?set=top95&i=12&solver=memetic&limit=6&autorun=1`.
 
 **How it works.** `sudoku_ga/web.py` is standard-library `http.server` (no new
