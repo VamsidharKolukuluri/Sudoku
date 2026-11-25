@@ -108,7 +108,7 @@ def main(path: Path = RES / "large_test.csv") -> None:
         "Success = solved/runs with a 95% Wilson interval; TTS = time to solve "
         "(unsolved runs count as +inf), median and p90 with 95% bootstrap intervals. "
         "Deterministic solvers (DFS+MRV, DLX, DFS+singles, SAT) run once per instance, "
-        "the others with seeds 0, 1, 2.",
+        "ACO, SA and the hybrids with seeds 0, 1, 2, the memetic GA and ABC with seeds 0, 1.",
         "",
     ]
     for n in sizes:
