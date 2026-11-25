@@ -131,7 +131,7 @@ benchmark puzzle (see above). The interesting question is large grids
 plain backtracking can blow up. This section compares this repository's exact
 baseline, the ~85-line **DFS + MRV** of `oracle.py` (unchanged apart from a
 higher recursion limit, which 36x36+ grids need), with randomized solvers from
-the literature and with new hybrids of the two.
+the literature and with hybrids of the two (mostly known combinations; see "Prior art").
 
 ### Solvers
 
