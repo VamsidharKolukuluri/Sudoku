@@ -46,6 +46,10 @@ class LegacyResult:
 def _load_module():
     import matplotlib
 
+    from legacy.build_legacy import ensure_built
+
+    ensure_built()  # the 2024 file is rebuilt from upstream, not stored in the repo
+
     matplotlib.use("Agg")  # the legacy module imports the TkAgg canvas class
     spec = importlib.util.spec_from_file_location("sudoku_legacy", _PATH)
     mod = importlib.util.module_from_spec(spec)

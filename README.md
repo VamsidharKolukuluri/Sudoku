@@ -18,7 +18,7 @@ benchmarks all of them on generated puzzles up to 49x49.
 > metaheuristic on a constraint-satisfaction problem, measured rigorously.
 >
 > **Large puzzles are different.** On generated 25x25 puzzles with 30-50% of
-> cells given, the ant colony of Lloyd & Amos (ported here) solves 56/60 runs
+> cells given, the ant colony of Lloyd & Amos (reimplemented here) solves 56/60 runs
 > in a median 2.6 s while this exact DFS + MRV solves 0/20 within 30 s; a SAT
 > solver still beats both. See
 > [Can a randomized solver beat the exact one?](#can-a-randomized-solver-beat-the-exact-one)
@@ -29,9 +29,12 @@ The first version of this repo (Feb 2024, now in [`legacy/`](legacy/)) was a Tki
 front-end around a GA **adapted from
 [ctjacobs/sudoku-genetic-algorithm](https://github.com/ctjacobs/sudoku-genetic-algorithm)**
 (Copyright (c) 2009, 2017 Christian Thomas Jacobs). In Nov 2026 I rewrote the
-solver from scratch as the `sudoku_ga` package below. The legacy script is kept,
-clearly attributed and excluded from this repo's licence, only as the benchmark
-baseline.
+solver from scratch as the `sudoku_ga` package below. The legacy script is kept
+only as the benchmark baseline. Because the upstream repository has no licence,
+its code is not stored here: [`legacy/build_legacy.py`](legacy/build_legacy.py)
+downloads it at a pinned commit and rebuilds the 2024 script byte-for-byte
+(sha256-checked) from a recipe that holds only this repo's additions; the
+benchmark does this on first use.
 
 ## Method
 
@@ -138,7 +141,7 @@ the literature and with hybrids of the two (mostly known combinations; see "Prio
 | id | What | Source |
 |---|---|---|
 | `dfs-mrv` | **Exact baseline**: depth-first search, bitmask domains, minimum-remaining-values branching, no propagation (`oracle.py`) | this repo |
-| `aco` | Ant Colony System with constraint propagation after every assignment, best-value evaporation; 10 ants, q0 = 0.9, rho = 0.9, xi = 0.1, tau0 = 1/c, f_BVE = 0.005 (`aco.py`) | port of Lloyd & Amos [1] and their C++ code |
+| `aco` | Ant Colony System with constraint propagation after every assignment, best-value evaporation; 10 ants, q0 = 0.9, rho = 0.9, xi = 0.1, tau0 = 1/c, f_BVE = 0.005 (`aco.py`) | Lloyd & Amos [1], reimplemented in Python (behaviour checked against their C++ code; none of it copied) |
 | `sa` | Simulated annealing on box permutations, cost = missing digits in rows + columns, t0 = std. dev. of 100 random moves, alpha = 0.99, chain length = (free cells)^2, reheat with a new random solution after 20 non-improving chains, singles preprocessing (`sa.py`) | Lewis [2], preprocessing from [3] |
 | `abc` | Standard artificial bee colony on the same encoding (`abc_bee.py`) | in the spirit of Pacurib et al. [4]; that paper could not be read, so not a verified reproduction |
 | `memetic` | this repository's memetic GA (`ga.py`) | this repo |
@@ -242,7 +245,7 @@ region:
   puzzles in 30 s (CI 0-16%). Per puzzle: of the 20 the baseline fails, ACO
   solves 19 in at least one seed and 18 in all three. This is the clearest
   win and it reproduces the shape of Lloyd & Amos's result (their 25x25
-  difficulty peak is at about 45% givens; our Python port with a 30 s cap
+  difficulty peak is at about 45% givens; our Python implementation with a 30 s cap
   instead of their C++ with 120 s).
 - **36x36 at p = 0.55** (ACO 10/12 vs 0/4) and, weakly, **p = 0.30** (2/12 vs
   0/4).
@@ -590,12 +593,14 @@ docs/            screenshots and the scripts that make them
 tests/           pytest suite
 bench/           run_bench.py, report.py, results/ (raw CSV, summary, plot)
 bench/large/     make_instances.py, run_large.py, report_large.py (large-puzzle benchmark)
-legacy/          original 2024 script (ctjacobs-derived GA) + headless wrapper
+legacy/          rebuilds the original 2024 script (ctjacobs-derived GA, fetched, not stored) + headless wrapper
 instances/       the original 15 puzzles (9x9, 16x16, 25x25)
 puzzles/         Norvig's easy50 / top95 / hardest (MIT, see puzzles/README.md); generated/ large instances
 ```
 
 ## Licence
 
-MIT for everything except `legacy/sudoku_legacy.py` (see [`legacy/README.md`](legacy/README.md))
-and the third-party puzzle files (see [`puzzles/README.md`](puzzles/README.md)).
+MIT for everything in this repository except the third-party puzzle files (see
+[`puzzles/README.md`](puzzles/README.md)) and the lines of
+`legacy/sudoku_legacy.recipe.json` that are 2024 edits of the upstream GA (see
+[`legacy/README.md`](legacy/README.md)).

@@ -1,0 +1,831 @@
+{
+ "about": "Recipe that rebuilds legacy/sudoku_legacy.py from ctjacobs/sudoku-genetic-algorithm (unlicensed, not vendored here). 'up' = inclusive 1-based line range of the upstream file (trailing whitespace stripped); 'text' = lines written for this repo (the Feb 2024 Tkinter/matplotlib viewer, header, and the 2024 edits/reformatting). See legacy/build_legacy.py.",
+ "upstream": {
+  "repo": "https://github.com/ctjacobs/sudoku-genetic-algorithm",
+  "commit": "47e9672d6d906cb352443e9a3d75c5d17160b086",
+  "path": "sudoku.py",
+  "sha256": "db2cba862f1fb12339620e6371702420c8efea634393c97ede8c3b3379e0983b"
+ },
+ "output_sha256": "bdd4e4d692885cc63bc07fdc9ea5143afb6616d63311afdf92d324da4f75f30d",
+ "segments": [
+  {
+   "text": "# LEGACY BASELINE - not covered by this repository's MIT licence.\n#\n# The genetic-algorithm classes in this file (Candidate, Population, Given,\n# Tournament, CycleCrossover and Sudoku.solve) are adapted from\n# https://github.com/ctjacobs/sudoku-genetic-algorithm, whose source carries the\n# notice: \"Copyright (c) 2009, 2017 Christian Thomas Jacobs\". That repository\n# has no licence file. The Tkinter/matplotlib viewer was added in Feb 2024.\n# Kept unchanged (apart from this header and the __main__ guard) as the\n# benchmark baseline; see legacy/README.md.\nimport numpy as np\nfrom matplotlib.backends.backend_tkagg import FigureCanvasTkAgg\nfrom matplotlib.figure import Figure\nimport tkinter as tk\nimport numpy\nimport random\nimport time\nrandom.seed()\nNd = 9\n\n"
+  },
+  {
+   "up": [
+    91,
+    92
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    93,
+    94
+   ]
+  },
+  {
+   "text": "        self.fitness = 0.0"
+  },
+  {
+   "up": [
+    96,
+    96
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    98,
+    109
+   ]
+  },
+  {
+   "text": "                # ...Update list with occurrence of a particular number.\n                row_count[self.values[i][j]-1] += 1"
+  },
+  {
+   "up": [
+    111,
+    116
+   ]
+  },
+  {
+   "text": "                # ...Update list with occurrence of a particular number.\n                column_count[self.values[j][i]-1] += 1"
+  },
+  {
+   "up": [
+    118,
+    120
+   ]
+  },
+  {
+   "up": [
+    122,
+    148
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    150,
+    153
+   ]
+  },
+  {
+   "text": "        while (r > 1):  # Outside [0, 1] boundary - choose another"
+  },
+  {
+   "up": [
+    155,
+    158
+   ]
+  },
+  {
+   "text": "            while (not success):"
+  },
+  {
+   "up": [
+    160,
+    165
+   ]
+  },
+  {
+   "text": "                while (from_column == to_column):"
+  },
+  {
+   "up": [
+    167,
+    170
+   ]
+  },
+  {
+   "text": "                if (given.values[row1][from_column] == 0 and given.values[row1][to_column] == 0):"
+  },
+  {
+   "up": [
+    172,
+    172
+   ]
+  },
+  {
+   "text": "                    if (not given.is_column_duplicate(to_column, self.values[row1][from_column])"
+  },
+  {
+   "up": [
+    174,
+    184
+   ]
+  },
+  {
+   "text": "\n"
+  },
+  {
+   "up": [
+    13,
+    14
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    16,
+    18
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    20,
+    28
+   ]
+  },
+  {
+   "text": "                    if ((given.values[row][column] == 0) and not (given.is_column_duplicate(column, value) or given.is_block_duplicate(row, column, value) or given.is_row_duplicate(row, value))):"
+  },
+  {
+   "up": [
+    30,
+    31
+   ]
+  },
+  {
+   "text": "                    elif (given.values[row][column] != 0):"
+  },
+  {
+   "up": [
+    33,
+    33
+   ]
+  },
+  {
+   "text": "                        helper.values[row][column].append(\n                            given.values[row][column])"
+  },
+  {
+   "up": [
+    35,
+    39
+   ]
+  },
+  {
+   "text": "            for i in range(0, Nd):  # New row in candidate."
+  },
+  {
+   "up": [
+    41,
+    43
+   ]
+  },
+  {
+   "text": "                for j in range(0, Nd):  # New column j value in row i."
+  },
+  {
+   "up": [
+    45,
+    46
+   ]
+  },
+  {
+   "text": "                    if (given.values[i][j] != 0):"
+  },
+  {
+   "up": [
+    48,
+    49
+   ]
+  },
+  {
+   "text": "                    elif (given.values[i][j] == 0):\n                        row[j] = helper.values[i][j][random.randint(\n                            0, len(helper.values[i][j])-1)]"
+  },
+  {
+   "up": [
+    52,
+    53
+   ]
+  },
+  {
+   "text": "                while (len(list(set(row))) != Nd):"
+  },
+  {
+   "up": [
+    55,
+    55
+   ]
+  },
+  {
+   "text": "                        if (given.values[i][j] == 0):\n                            row[j] = helper.values[i][j][random.randint(\n                                0, len(helper.values[i][j])-1)]"
+  },
+  {
+   "up": [
+    58,
+    68
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    70,
+    74
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    76,
+    77
+   ]
+  },
+  {
+   "text": "        self.candidates.sort(key=lambda x: x.fitness, reverse=True)"
+  },
+  {
+   "up": [
+    79,
+    79
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    81,
+    82
+   ]
+  },
+  {
+   "text": "        if (x.fitness < y.fitness):"
+  },
+  {
+   "up": [
+    84,
+    84
+   ]
+  },
+  {
+   "text": "        elif (x.fitness == y.fitness):"
+  },
+  {
+   "up": [
+    86,
+    88
+   ]
+  },
+  {
+   "text": "\n"
+  },
+  {
+   "up": [
+    187,
+    188
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    190,
+    192
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    194,
+    196
+   ]
+  },
+  {
+   "text": "            if (self.values[row][column] == value):\n                return True"
+  },
+  {
+   "up": [
+    199,
+    199
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    201,
+    203
+   ]
+  },
+  {
+   "text": "            if (self.values[row][column] == value):\n                return True"
+  },
+  {
+   "up": [
+    206,
+    206
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    208,
+    212
+   ]
+  },
+  {
+   "text": "        if ((self.values[i][j] == value)"
+  },
+  {
+   "up": [
+    214,
+    224
+   ]
+  },
+  {
+   "text": "\n"
+  },
+  {
+   "up": [
+    227,
+    231
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    233,
+    234
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    236,
+    243
+   ]
+  },
+  {
+   "text": "        if (f1 > f2):"
+  },
+  {
+   "up": [
+    245,
+    252
+   ]
+  },
+  {
+   "text": "        while (r > 1):  # Outside [0, 1] boundary. Choose another."
+  },
+  {
+   "up": [
+    254,
+    254
+   ]
+  },
+  {
+   "text": "        if (r < selection_rate):"
+  },
+  {
+   "up": [
+    256,
+    258
+   ]
+  },
+  {
+   "text": "\n"
+  },
+  {
+   "up": [
+    260,
+    260
+   ]
+  },
+  {
+   "text": "    \"\"\" Crossover relates to the analogy of genes within each parent candidate mixing together in the hopes of creating a fitter child candidate.\"\"\"\n"
+  },
+  {
+   "up": [
+    263,
+    264
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    266,
+    275
+   ]
+  },
+  {
+   "text": "        while (r > 1):  # Outside [0, 1] boundary. Choose another."
+  },
+  {
+   "up": [
+    277,
+    283
+   ]
+  },
+  {
+   "text": "            while (crossover_point1 == crossover_point2):"
+  },
+  {
+   "up": [
+    285,
+    287
+   ]
+  },
+  {
+   "text": "            if (crossover_point1 > crossover_point2):"
+  },
+  {
+   "up": [
+    289,
+    293
+   ]
+  },
+  {
+   "text": "                child1.values[i], child2.values[i] = self.crossover_rows(\n                    child1.values[i], child2.values[i])"
+  },
+  {
+   "up": [
+    295,
+    296
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    298,
+    301
+   ]
+  },
+  {
+   "text": "        remaining = list(range(1, Nd+1))"
+  },
+  {
+   "up": [
+    303,
+    304
+   ]
+  },
+  {
+   "text": "        while (numpy.any(child_row1 == 0) and numpy.any(child_row2 == 0)):\n            if (cycle % 2 == 0):  # Even cycles."
+  },
+  {
+   "up": [
+    307,
+    314
+   ]
+  },
+  {
+   "text": "                while (next != start):  # While cycle not done..."
+  },
+  {
+   "up": [
+    316,
+    331
+   ]
+  },
+  {
+   "text": "                while (next != start):  # While cycle not done..."
+  },
+  {
+   "up": [
+    333,
+    341
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    343,
+    344
+   ]
+  },
+  {
+   "text": "            if (parent_row[i] in remaining):"
+  },
+  {
+   "up": [
+    346,
+    346
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    348,
+    349
+   ]
+  },
+  {
+   "text": "            if (parent_row[i] == value):"
+  },
+  {
+   "up": [
+    351,
+    351
+   ]
+  },
+  {
+   "text": "\n\nclass GeneticAlgorithmViewer:\n    def __init__(self):\n        self.root = tk.Tk()\n        self.root.title(\"Sudoku Solving using Genetic Algorithm\")\n\n        # Add a frame to add padding\n        self.frame = tk.Frame(self.root, padx=10, pady=10)\n        self.frame.grid(row=0, column=0, pady=10, padx=10)\n\n        self.generation_label = tk.Label(\n            self.root, text=\"Generation\", font=('Inter', 14, 'bold'))\n        self.generation_label.grid(row=11, column=0, columnspan=30, pady=0)\n\n        self.fitness_label = tk.Label(\n            self.root, text=\"Fitness\", font=('Inter', 14, 'bold'))\n        self.fitness_label.grid(row=12, column=0, columnspan=30, pady=0)\n\n        self.seeding_label = tk.Label(\n            self.root, text=\"Seeding Complete.\", font=('Inter', 14, 'bold'), fg='green')\n        self.seeding_label.grid(row=13, column=0, columnspan=30, pady=0)\n\n        self.solution_label = tk.Label(\n            self.root, text=\"\", font=('Inter', 14, 'bold'), fg='green')\n        self.solution_label.grid(row=14, column=0, columnspan=30, pady=0)\n\n        self.time_label = tk.Label(\n            self.root, text=\"\", font=('Inter', 14, 'bold'), fg='green')\n        self.time_label.grid(row=15, column=0, columnspan=30, pady=0, padx=10)\n\n        # Create a Matplotlib figure and canvas to embed it in the Tkinter window\n        self.fig = Figure(figsize=(5, 4), dpi=100)\n        self.ax = self.fig.add_subplot(111)\n        self.canvas = FigureCanvasTkAgg(self.fig, master=self.root)\n        self.canvas_widget = self.canvas.get_tk_widget()\n        self.canvas_widget.grid(row=10, column=0, columnspan=30, pady=10)\n\n        # Create labels for displaying the matrix\n        self.matrix_labels = []\n\n    def update_matplotlib_figure(self, generations, fitness_values):\n        if generations is None or fitness_values is None:\n            # Replace this with your dynamic data update logic\n            x = np.linspace(0, 10, 100)\n            y = np.sin(x)\n        else:\n            x = generations\n            y = fitness_values\n\n        self.ax.clear()\n        self.ax.plot(x, y, marker='o', linestyle='-', color='b')\n\n        # Set labels and title\n        self.ax.set_xlabel('Generation')\n        self.ax.set_ylabel('Fitness')\n        self.ax.set_title('Fitness vs Generation')\n\n        self.canvas.draw()\n\n    def display_matrix(self, matrix):\n        matrix_list = matrix.tolist()\n\n        num_rows = len(matrix_list)\n        num_cols = len(matrix_list[0]) if matrix_list else 0\n\n        # Update existing labels or create new labels if necessary\n        for i in range(num_rows):\n            for j in range(num_cols):\n                if len(self.matrix_labels) <= i * num_cols + j:\n                    label = tk.Label(self.root, borderwidth=1, relief=\"solid\",\n                                     width=5, height=2, font=('Inter', 12, 'bold'))\n                    label.grid(row=i, column=j)\n                    self.matrix_labels.append(label)\n                else:\n                    label = self.matrix_labels[i * num_cols + j]\n\n                label.config(text=str(matrix_list[i][j]))\n\n    def run(self):\n        self.root.mainloop()\n\n"
+  },
+  {
+   "up": [
+    354,
+    355
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    357,
+    359
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    361,
+    363
+   ]
+  },
+  {
+   "text": "            # Skip the first two lines\n            next(f)\n            next(f)\n\n            lines = f.readlines()\n\n        values = []\n        for line in lines:\n            row_values = [int(val) if val !=\n                          '-1' else 0 for val in line.split()]\n            values.append(row_values)\n\n        self.given = Given(values)\n"
+  },
+  {
+   "up": [
+    368,
+    370
+   ]
+  },
+  {
+   "text": "            for row in solution.values:\n                f.write(\" \".join(map(str, row)) + \"\\n\")"
+  },
+  {
+   "up": [
+    372,
+    372
+   ]
+  },
+  {
+   "text": ""
+  },
+  {
+   "up": [
+    374,
+    374
+   ]
+  },
+  {
+   "text": "        # Nc = 1000  # Number of candidates (i.e. population size).\n        # Ne = int(0.05*Nc)  # Number of elites.\n        # Ng = 1000  # Number of generations.\n        # Nm = 0  # Number of mutations.\n        Nc = 500  # Number of candidates (i.e. population size).\n        Ne = int(0.1*Nc)  # Number of elites.\n        Ng = 500  # Number of generations."
+  },
+  {
+   "up": [
+    378,
+    382
+   ]
+  },
+  {
+   "text": "        # mutation_rate = 0.06\n        mutation_rate = 0.1"
+  },
+  {
+   "up": [
+    384,
+    390
+   ]
+  },
+  {
+   "text": "        ga_viewer = GeneticAlgorithmViewer()\n        st = time.time()\n        Restarts = 0\n        generation_list = []\n        fitness_list = []"
+  },
+  {
+   "up": [
+    391,
+    391
+   ]
+  },
+  {
+   "text": "            # print(\"Generation %d\" % generation)"
+  },
+  {
+   "up": [
+    395,
+    396
+   ]
+  },
+  {
+   "text": "            generation_list.append(generation)"
+  },
+  {
+   "up": [
+    397,
+    398
+   ]
+  },
+  {
+   "text": "                if (fitness == 1):"
+  },
+  {
+   "up": [
+    400,
+    401
+   ]
+  },
+  {
+   "text": "                    fitness_list.append(fitness)\n                    ga_viewer.generation_label.config(\n                        text=f\"Generation: {generation}\")\n                    ga_viewer.fitness_label.config(text=f\"Fitness: {fitness}\")\n                    ga_viewer.solution_label.config(\n                        text=f\"Solution found at generation {generation}\")\n                    ga_viewer.display_matrix(\n                        self.population.candidates[c].values)\n                    ga_viewer.update_matplotlib_figure(\n                        generation_list, fitness_list)\n                    ga_viewer.root.update()\n                    et = time.time()\n                    ga_viewer.time_label.config(\n                        text=f\"Time taken: {round(et-st,2)} sec\")\n                    ga_viewer.run()"
+  },
+  {
+   "up": [
+    402,
+    404
+   ]
+  },
+  {
+   "text": "                if (fitness > best_fitness):"
+  },
+  {
+   "up": [
+    406,
+    407
+   ]
+  },
+  {
+   "text": "            # print(\"Best fitness: %f\" % best_fitness)\n            fitness_list.append(best_fitness)\n            ga_viewer.generation_label.config(text=f\"Generation: {generation}\")\n            ga_viewer.fitness_label.config(text=f\"Fitness: {best_fitness}\")\n            ga_viewer.display_matrix(self.population.candidates[c].values)\n            ga_viewer.update_matplotlib_figure(generation_list, fitness_list)\n            ga_viewer.root.update()"
+  },
+  {
+   "up": [
+    409,
+    427
+   ]
+  },
+  {
+   "text": "                # Cross-over."
+  },
+  {
+   "up": [
+    429,
+    429
+   ]
+  },
+  {
+   "text": "                child1, child2 = cc.crossover(\n                    parent1, parent2, crossover_rate=0.9)"
+  },
+  {
+   "up": [
+    431,
+    435
+   ]
+  },
+  {
+   "text": "                if (success):"
+  },
+  {
+   "up": [
+    437,
+    437
+   ]
+  },
+  {
+   "text": "                    # Used to calculate the relative success rate of mutations.\n                    if (child1.fitness > old_fitness):"
+  },
+  {
+   "up": [
+    439,
+    444
+   ]
+  },
+  {
+   "text": "                if (success):"
+  },
+  {
+   "up": [
+    446,
+    446
+   ]
+  },
+  {
+   "text": "                    # Used to calculate the relative success rate of mutations.\n                    if (child2.fitness > old_fitness):"
+  },
+  {
+   "up": [
+    448,
+    461
+   ]
+  },
+  {
+   "text": "            # Calculate new adaptive mutation rate. This is to stop too much mutation as the fitness progresses towards unity.\n            if (Nm == 0):"
+  },
+  {
+   "up": [
+    464,
+    467
+   ]
+  },
+  {
+   "text": "            if (phi > 0.2):"
+  },
+  {
+   "up": [
+    469,
+    469
+   ]
+  },
+  {
+   "text": "            elif (phi < 0.2):"
+  },
+  {
+   "up": [
+    471,
+    472
+   ]
+  },
+  {
+   "text": "            mutation_rate = abs(numpy.random.normal(\n                loc=0.0, scale=sigma, size=None))"
+  },
+  {
+   "up": [
+    474,
+    478
+   ]
+  },
+  {
+   "text": "            if (self.population.candidates[0].fitness != self.population.candidates[1].fitness):"
+  },
+  {
+   "up": [
+    480,
+    484
+   ]
+  },
+  {
+   "text": "            if (stale >= 50):\n                Restarts += 1\n                ga_viewer.seeding_label.config(\n                    text=f\"Stagnation detected. Re-seeding...\", fg='red')\n                ga_viewer.display_matrix(self.population.candidates[c].values)\n                ga_viewer.root.update()"
+  },
+  {
+   "up": [
+    487,
+    487
+   ]
+  },
+  {
+   "text": "                ga_viewer.seeding_label.config(\n                    text=f\"Re-seeded... {Restarts}th time\", fg='green')\n                ga_viewer.display_matrix(self.population.candidates[c].values)\n                ga_viewer.root.update()"
+  },
+  {
+   "up": [
+    488,
+    491
+   ]
+  },
+  {
+   "text": "                mutation_rate = 0.1"
+  },
+  {
+   "up": [
+    493,
+    493
+   ]
+  },
+  {
+   "text": "        ga_viewer.solution_label.config(\n            text=f\"No Solution till {generation+1} generations\", fg='red')\n        ga_viewer.root.update()\n        ga_viewer.run()\n        # print(\"No solution found.\")"
+  },
+  {
+   "up": [
+    495,
+    495
+   ]
+  },
+  {
+   "text": "\n\nif __name__ == \"__main__\":\n    import sys\n\n    s = Sudoku()\n    s.load(sys.argv[1] if len(sys.argv) > 1 else \"./instances/instance-1.txt\")\n    solution = s.solve()"
+  }
+ ]
+}

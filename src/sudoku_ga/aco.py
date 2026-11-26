@@ -1,10 +1,15 @@
 """Ant colony optimisation with constraint propagation (Lloyd & Amos, 2020).
 
-A faithful Python port of the Ant Colony System of
+A Python implementation of the Ant Colony System of
 
     H. Lloyd and M. Amos, "Solving Sudoku With Ant Colony Optimization",
     IEEE Transactions on Games 12(3):302-311, 2020, doi:10.1109/TG.2019.2942773
     (preprint arXiv:1805.03545; reference C++ code github.com/huwlloyd-mmu/sudoku_acs)
+
+written for this repository (its own bitmask domains, pheromone layout and
+propagation, ``cpboard.Board``). No code is copied from the reference
+implementation, whose repository has no licence; where the paper leaves a
+detail open, the behaviour follows the reference code, as noted below.
 
 * Pheromone ``tau[cell][value]``, initialised to ``tau0 = 1 / c`` (``c = n*n``).
 * Each cycle, every ant starts from the propagated puzzle at its own random
