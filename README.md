@@ -289,7 +289,9 @@ In short: on top of the baseline's own (non-propagating) DFS the hybrids are
 complete and inherit most of ACO's win, but the win comes from the colony;
 we found no synergy there. On top of a propagating DFS (follow-up below),
 pheromone guidance plus restarts was faster than the colony alone on 25x25
-puzzles near the phase transition, a modest, single-region result.
+puzzles near the phase transition, a modest, single-region result; a
+pre-registered replication on 200 fresh puzzles (below) confirmed it, in
+Python and in compiled C++, but mainly at 30-40% givens.
 
 #### Follow-up: restarts and guidance on a *propagating* DFS
 
@@ -326,6 +328,100 @@ limited: one size and density band, 20 puzzles, found on the second design
 iteration; at 36x36 p = 0.55 the same hybrid is about 2x *slower* than ACO
 (3.1 vs 1.5 s), and nothing changes the 36x36 middle band or 49x49. A SAT
 solver still solves all 20 of those 25x25 puzzles in about 0.3 s.
+
+#### Pre-registered replication on fresh puzzles, with compiled versions
+
+Because the follow-up result above was found after looking at test data,
+it was re-tested under a protocol fixed in advance:
+[`bench/prereg/PROTOCOL.md`](bench/prereg/PROTOCOL.md), pushed (commit
+`0eb95f4`, 2026-11-25 20:19 +05:30) before any new instance was generated
+or any run started; frozen solver settings, fresh instance seeds, sample
+sizes, caps, the test, the Holm correction and what to report were all in
+it. The validation of the C++ code and the exact commit that ran (`632536f`)
+are in [`ADDENDUM.md`](bench/prereg/ADDENDUM.md), committed before the run.
+
+**Compiled comparison.** Lloyd & Amos's repository has no licence, so none
+of their code is in this repo: [`cpp/build.sh`](cpp/build.sh) fetches it at
+a pinned commit and builds it elsewhere, and our own
+[`cpp/acs_hybrid.cpp`](cpp/acs_hybrid.cpp) links their unmodified `Board`
+(propagation) and `SudokuAntSystem` (their ACS, `cpp-acs`) and implements the
+same guided-restarts hybrid and unguided control on *their* propagation, so
+the C++ colony and the C++ hybrid are like-for-like. No parameter was tuned
+for this study (the C++ hybrid reuses Luby unit 200 unchanged).
+
+**Design.** 274 fresh puzzles; primary set P = 200 puzzles, 25x25, p =
+0.30/0.35/0.40/0.45/0.50 (40 each), 5 runs per stochastic solver, 30 s cap.
+Per-puzzle TTS = median of the 5 runs (unsolved = +inf); paired two-sided
+sign test per puzzle; Holm across H1 (Python hybrid vs Python ACO,
+primary), H2 (Python hybrid vs unguided control) and H3 (C++ hybrid vs
+Lloyd & Amos's C++ ACS). Exploratory: 36x36 (28 puzzles) and 49x49 (6) at a
+300 s cap, 16x16 low p and 25x25 high p at 30 s. 8,086 runs in 9.4 h, 4
+workers, on a machine also in desktop use (load average median 5.6 on 11
+cores); every claimed solution re-checked, none invalid. Full tables:
+[`prereg_summary.md`](bench/results/prereg_summary.md); raw runs
+[`prereg_runs.csv`](bench/results/prereg_runs.csv).
+
+| id | comparison (set P) | puzzles won A / B / tied | sign test p | Holm p | speed ratio [95% CI] |
+|---|---|---|---|---|---|
+| **H1** (primary) | Python guided-restarts vs Python ACO | **133 / 67 / 0** | 3.5e-6 | **3.5e-6** | 1.75x [1.22, 2.44] |
+| H2 | Python guided-restarts vs unguided control | 161 / 38 / 1 | 3.2e-19 | 9.7e-19 | 1.44x [1.24, 1.61] |
+| H3 | C++ guided-restarts vs Lloyd & Amos C++ ACS | 134 / 64 / 2 | 7.3e-7 | 1.5e-6 | 1.92x [1.38, 2.31] |
+
+Speed ratio = median over puzzles (both solved) of B's TTS / A's TTS, with a
+bootstrap CI over puzzles. All three null hypotheses are rejected; the
+declared Wilcoxon test and re-censoring at 10 s agree. Pooled median TTS on
+P (puzzle-cluster bootstrap CI): Python ACO 2.07 s [1.78, 2.39], Python
+hybrid 0.74 s [0.54, 0.96], Python control 1.39 s; C++ ACS 0.62 s [0.54,
+0.71], C++ hybrid 0.25 s [0.18, 0.36], C++ control 0.47 s; SAT 0.33 s
+[0.32, 0.33]. Success 943-968 of 1,000 runs for every colony/hybrid, SAT
+200/200.
+
+**But the effect depends on the given fraction** (declared per-p
+breakdown, uncorrected): the Python hybrid beats ACO on 40/40 puzzles at
+p = 0.30 (7.9x), 38/40 at 0.35 (4.1x) and 28/40 at 0.40 (1.7x); at
+**p = 0.45 the colony alone is faster** (29 of 40 puzzles, p = 0.006; C++:
+22 vs 18, n.s.) and at 0.50 there is no difference. The DFS, not the colony,
+found the solution in 692 of 968 solved Python-hybrid runs (unguided control:
+495 of 951), and the unguided control is again no faster than the colony
+alone (94 vs 105 puzzles; C++ 105 vs 93), so the gain comes from the
+pheromone guidance, not from running a restart search beside the colony.
+
+**Exploratory.** 16x16 p <= 0.40: everything is in milliseconds; the hybrid
+is slightly faster (1.2x Python, 1.6x C++). 25x25 p >= 0.55: no difference.
+36x36 at 300 s: no colony or hybrid solves p = 0.40-0.50 (C++ ACS 3 of 12
+runs at 0.40), hybrid vs colony is not significant (Python 5 vs 9 puzzles,
+C++ 9 vs 7), and at p = 0.55 the colony is about 2x faster; 49x49: nothing
+but SAT solves any (4 of 6). **SAT** (CaDiCaL, compiled): faster than every
+Python solver on P (beats the Python hybrid on 133 of 200 puzzles), level
+with the C++ hybrid (96 vs 104 puzzles, ratio 0.81x [0.58, 1.15]), and it
+alone solves every 36x36 puzzle (at most ~9 s median per p).
+
+**Claim, as supported.** On fresh 25x25 Lewis-style puzzles with 30-50%
+givens, pheromone-guided Luby restarts on a propagating DFS had a lower
+per-puzzle median time-to-solve than the Lloyd & Amos ant colony alone on
+about two thirds of the puzzles, in Python (133 of 200, 1.75x) and with both
+compiled on the same propagation code (134 of 200, 1.9x); the guidance is
+what helps. The advantage is concentrated at 30-40% givens, reverses at
+45%, and does not extend to 36x36 or 49x49; a standard SAT solver is as fast
+as the compiled hybrid here and much stronger on larger grids.
+
+**Deviations from the protocol** (all minor; none changed a test or a
+decision):
+1. Validation gate item 4 asked for colony cycle counts; their `Solve` does
+   not expose them, so it was checked as time-to-solve (recorded before the
+   run in the addendum).
+2. Gate item 3 (colony/DFS time ratio 0.5-2) was applied to the 69 of 72
+   hybrid runs with >= 10 restarts (decided before the run; all 69 within
+   0.76-1.01).
+3. On E1-E3, `analyze.py` reports the H1-H3 pairs, not every descriptive
+   pair; success/median tables cover all solvers.
+4. The set-P results were analysed with the committed, unchanged script
+   after phases P and E3 finished, while E1/E2 were still running.
+5. The SAT wrapper does not report kills, so `killed` is 0 for the two
+   49x49 SAT runs that hit the cap (they count as unsolved).
+6. The protocol said deviations would go in `bench/prereg/REPORT.md`; they
+   are here instead.
+7. Wall clock 9.4 h against an expected ~12 h; nothing was cut short.
 
 ### References
 
